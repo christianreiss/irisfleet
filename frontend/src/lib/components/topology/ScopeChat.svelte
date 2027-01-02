@@ -12,6 +12,7 @@
   import type { RoomDrafts, RoomMessage } from '#lib/components/agents/room-drafts.svelte.ts';
   import { MoreOptions, StateBlock } from '#lib/components/page/index.ts';
   import ComposerField from '#lib/components/portal/ComposerField.svelte';
+  import { createAgentDictation } from '#lib/components/speech/dictation.svelte.ts';
   import DaySeparator from '#lib/components/portal/DaySeparator.svelte';
   import EngineAvatar from '#lib/components/portal/EngineAvatar.svelte';
   import MessageContent from '#lib/components/portal/MessageContent.svelte';
@@ -77,6 +78,8 @@
 
   // It opens at the newest message and follows new ones until the reader scrolls away.
   let scroller = $state<HTMLElement | null>(null);
+  let input = $state<HTMLTextAreaElement | null>(null);
+  const dictation = createAgentDictation({ key: () => room.id, text: () => draft.text, write: (text) => (draft.text = text), input: () => input, limit: () => 30000 });
   let following = true;
   $effect(() => {
     void events.length;
@@ -136,7 +139,7 @@
   {#if canWrite}
     <div class="shrink-0 px-[min(1rem,5vw)] pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-2 sm:px-6"><div class="mx-auto max-w-[75ch]">
       {#if failed?.refused}<p role="alert" class="pb-2 text-body-sm text-destructive">Not sent: {failed.refused}</p>{/if}
-      <ComposerField id="scope-message" label="Message all active members" placeholder="Message all active members" value={draft.text} oninput={(text) => (draft.text = text)} onsend={() => void send()} canSend={!draft.post.busy && Boolean(draft.text.trim())} busy={draft.post.busy} sendLabel={unconfirmed ? 'Retry send' : 'Send'} maxlength={30000}>
+      <ComposerField id="scope-message" label="Message all active members" placeholder="Message all active members" value={draft.text} oninput={(text) => (draft.text = text)} onsend={() => void send()} canSend={!draft.post.busy && Boolean(draft.text.trim())} busy={draft.post.busy} sendLabel={unconfirmed ? 'Retry send' : 'Send'} maxlength={30000} bind:input {dictation}>
         {#snippet note()}{unconfirmed ? 'Send was not confirmed. Retry keeps the same request.' : 'Every active member is asked to answer'}{/snippet}
       </ComposerField>
     </div></div>

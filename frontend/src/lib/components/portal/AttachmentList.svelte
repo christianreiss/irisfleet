@@ -17,6 +17,11 @@
     queryFn: ({ signal }: { signal: AbortSignal }) => Promise.all(ids.map(id => api.get<ChatFile>(`${attachmentBase(session)}/${id}`, { signal }))),
   }));
   const files = $derived(query.data ?? []);
+  const NO_WORDS: Record<string, string> = {
+    switched_off: 'No transcript: speech was switched off.',
+    not_set_up: 'No transcript: speech was not set up.',
+    failed: 'No transcript: the voice service did not answer.',
+  };
   const isImage = (file: ChatFile) => /^image\/(png|jpeg|gif|webp)$/.test(file.mime_type);
   const inline = (file: ChatFile, variant?: string) => attachmentUrl(session, file.id, variant, true);
 </script>
@@ -41,7 +46,8 @@
       {/if}
       {#if file.processing}
         {#if file.processing.state === 'ready'}
-          {#if file.processing.transcript}<p class="text-body-sm text-muted-foreground"><a href={attachmentUrl(session, file.id, 'transcript.json')} class="link">Download transcript</a></p>{/if}
+          {#if file.processing.transcript}<p class="text-body-sm text-muted-foreground"><a href={attachmentUrl(session, file.id, 'transcript.json')} class="link">Download transcript</a></p>
+          {:else if file.processing.transcript_missing}<p class="text-body-sm text-muted-foreground">{NO_WORDS[file.processing.transcript_missing] ?? 'No transcript.'}</p>{/if}
           {#if file.processing.frames?.length}
             <MoreOptions label="Video frames" summary={String(file.processing.frames.length)}>
               <div class="grid grid-cols-2 gap-1.5 sm:grid-cols-3">{#each file.processing.frames as frame (frame.variant)}<a class="overflow-hidden rounded-md outline-hidden focus-visible:ring-2 focus-visible:ring-ring" href={attachmentUrl(session, file.id, frame.variant)}><img src={inline(file, frame.variant)} alt={`Frame at ${frame.timestamp.toFixed(1)}s`} loading="lazy" /></a>{/each}</div>

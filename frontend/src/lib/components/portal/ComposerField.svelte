@@ -9,7 +9,10 @@
   import { MediaQuery } from "svelte/reactivity";
   import ArrowUpIcon from "@lucide/svelte/icons/arrow-up";
   import LoaderCircleIcon from "@lucide/svelte/icons/loader-circle";
+  import MicIcon from "@lucide/svelte/icons/mic";
   import SquareIcon from "@lucide/svelte/icons/square";
+  import type { Dictation } from "#lib/components/speech/dictation.svelte.ts";
+  import SpeechSetup from "#lib/components/speech/SpeechSetup.svelte";
   import { Button } from "#lib/components/ui/button/index.ts";
   import { cn } from "#lib/utils/cn.ts";
   import { isSendKey } from "#lib/utils/send-key.ts";
@@ -48,14 +51,19 @@
     quiet?: boolean;
     /** Stands where Send is while there is nothing to send (a conversation by voice). */
     idle?: Snippet;
-    /** Text that may still change (dictation), underlined where it stands; `null` while there is none. */
-    provisional?: { from: number; to: number } | null;
+    /** Puts a microphone into the field. While it listens the field is not typed in, and nothing is sent. */
+    dictation?: Dictation;
   };
   let {
-    id, label, formLabel, value, oninput, onsend, canSend, busy = false, sendLabel = "Send", placeholder, describedBy, maxlength,
-    modifierOnly = false, readonly = false, disabled = false, input = $bindable(null), attachments, context, tools, note, noteId, below, quiet = false, onstop, idle, provisional,
+    id, label, formLabel, value, oninput, onsend, canSend: sendable, busy = false, sendLabel = "Send", placeholder, describedBy, maxlength,
+    modifierOnly = false, readonly: locked = false, disabled = false, input = $bindable(null), attachments, context, tools, note, noteId, below, quiet = false, onstop, idle, dictation,
   }: Props = $props();
 
+  const readonly = $derived(locked || Boolean(dictation?.on));
+  const canSend = $derived(sendable && !dictation?.on);
+  /** Text that may still change, underlined where it stands. */
+  const provisional = $derived(dictation?.provisional);
+  const mic = $derived(Boolean(dictation?.offered || dictation?.on));
   const coarse = new MediaQuery("(pointer: coarse)");
   let marks = $state<HTMLElement>();
   // A field that has grown to its limit scrolls; the underline goes with it.
@@ -72,8 +80,9 @@
   }
 </script>
 
-<form class="composer-field group/composer" aria-label={formLabel} onsubmit={(event) => { event.preventDefault(); if (canSend) onsend(); }}>
-  <div class={cn("chat-field grid items-end gap-1", tools ? "stacked" : attachments ? "grid-cols-[auto_minmax(0,1fr)_auto]" : "grid-cols-[minmax(0,1fr)_auto] pl-3")}>
+<!-- svelte-ignore a11y_no_noninteractive_element_interactions -- Enter and Escape end dictation from anywhere in the field -->
+<form class="composer-field group/composer" aria-label={formLabel} onkeydowncapture={(event) => dictation?.keys(event)} onsubmit={(event) => { event.preventDefault(); if (canSend) onsend(); }}>
+  <div class={cn("chat-field grid items-end gap-1", tools ? "stacked" : attachments ? (mic ? "grid-cols-[auto_minmax(0,1fr)_auto_auto]" : "grid-cols-[auto_minmax(0,1fr)_auto]") : mic ? "grid-cols-[minmax(0,1fr)_auto_auto] pl-3" : "grid-cols-[minmax(0,1fr)_auto] pl-3")}>
     {#if context}<div class="order-first col-span-full">{@render context()}</div>{/if}
     {#if !tools}{@render attachments?.()}{/if}
     <label class="sr-only" for={id}>{label}</label>
@@ -98,7 +107,7 @@
       class={cn("chat-input block max-h-48 min-h-9 w-full resize-none bg-transparent px-1.5 py-1.5 text-body-lg leading-6 outline-hidden [field-sizing:content] placeholder:text-muted-foreground pointer-coarse:py-2.5", tools && "col-span-full px-3")}
     ></textarea>
     </div>
-    {#if tools}<div class="flex min-w-0 flex-wrap items-center gap-1">{@render attachments?.()}{@render tools()}</div>{/if}
+    {#if tools}<div class="flex min-w-0 flex-wrap items-center gap-1">{@render attachments?.()}{@render tools()}{@render microphone()}</div>{:else}{@render microphone()}{/if}
     {#if onstop}
       <Button type="button" size="icon" class="rounded-full pointer-coarse:min-h-11 pointer-coarse:min-w-11" aria-label="Stop" title="Stop" onclick={onstop}><SquareIcon class="h-3.5 w-3.5 fill-current" aria-hidden="true" /></Button>
     {:else if idle}
@@ -110,8 +119,17 @@
     {/if}
   </div>
   <p id={noteId} class="min-h-5 px-3 pt-1 text-caption font-normal text-muted-foreground">{@render note?.()}{#if !quiet && !coarse.current}<span class={modifierOnly ? "" : "opacity-0 transition-opacity duration-operator group-focus-within/composer:opacity-100"}>{modifierOnly ? " Ctrl/⌘+Enter sends." : `${note ? " · " : ""}Enter sends · Shift+Enter adds a line`}</span>{/if}</p>
+  {#if dictation}<p class={["px-3 text-body-sm text-muted-foreground", !dictation.on && "sr-only"]} role="status">{dictation.words}</p>{/if}
   {@render below?.()}
 </form>
+{#if dictation?.settingUp}<SpeechSetup bind:open={dictation.settingUp} />{/if}
+
+{#snippet microphone()}
+  {#if dictation && mic}
+    {@const name = dictation.on ? "Stop dictation" : "Dictate"}
+    <Button type="button" variant="ghost" size="icon" class={cn("shrink-0 rounded-full pointer-coarse:h-11 pointer-coarse:w-11", dictation.on && "bg-accent text-accent-foreground")} aria-label={name} title={name} aria-pressed={dictation.on} disabled={disabled || (locked && !dictation.on) || dictation.finishing} onclick={() => dictation.toggle()}><MicIcon class="h-4 w-4" aria-hidden="true" /></Button>
+  {/if}
+{/snippet}
 
 <style>
   .composer-field { container-type: inline-size; }

@@ -1,12 +1,15 @@
 <script lang="ts">
   /**
-   * The two shared stores, both off on a fresh server. They come after the fleet defaults on purpose:
-   * before that write their switches do nothing.
+   * The two shared stores, both off on a fresh server, and the models for speech. They come after the fleet
+   * defaults on purpose: before that write their switches do nothing.
    */
   import { createQuery, useQueryClient } from "@tanstack/svelte-query";
   import { fetchProjectsState, updateProjectsState, createProject } from "#lib/api/projects.ts";
   import { secretsApi } from "#lib/api/secrets.ts";
+  import { speechMissing, speechQuery } from "#lib/api/speech.ts";
   import { Panel, SettingsRow, StateBlock } from "#lib/components/page/index.ts";
+  import SpeechSetup from "#lib/components/speech/SpeechSetup.svelte";
+  import { Button } from "#lib/components/ui/button/index.ts";
   import { FormField } from "#lib/components/ui/form-field/index.ts";
   import { Input } from "#lib/components/ui/input/index.ts";
   import { Switch } from "#lib/components/ui/switch/index.ts";
@@ -14,6 +17,9 @@
   const qc = useQueryClient();
   const projects = createQuery(() => ({ queryKey: ["projects", "state"], queryFn: fetchProjectsState }));
   const secrets = createQuery(() => ({ queryKey: ["secrets", "state"], queryFn: () => secretsApi.getState() }));
+
+  const speech = speechQuery();
+  let settingUp = $state(false);
 
   /** What the operator set; `null` follows the server. An unloaded state is never written. */
   let projectsChoice = $state<boolean | null>(null);
@@ -87,5 +93,14 @@
       {#snippet info()}<p>Encrypted on the server and handed out over MCP. A host never writes them to its disk.</p>{/snippet}
       {#snippet control()}<Switch id="setup-secrets" checked={secretsOn} disabled={saving} aria-label="Secrets" aria-describedby="setup-secrets-about" onCheckedChange={(on) => (secretsChoice = on)} />{/snippet}
     </SettingsRow>
+    {#if speech.data && speech.data.enabled}
+      <SettingsRow label="Speech" description="Dictation, calls from agents and words from recordings." value={speech.data.state === "ready" ? "Ready" : undefined} control={speech.data.state === "missing" || speech.data.state === "downloading" ? speechButton : undefined}>
+        {#snippet info()}<p>It runs on this server and needs 1.1 GB of models once. The download goes on while you continue here.</p>{/snippet}
+        {#snippet note()}{@const missing = speechMissing(speech.data!)}{#if missing && speech.data!.state !== "missing"}<p class="text-body-sm text-muted-foreground">{missing}</p>{:else if speech.data!.error}<p class="text-body-sm text-destructive">{missing}</p>{/if}{/snippet}
+      </SettingsRow>
+    {/if}
   </Panel>
+  <SpeechSetup bind:open={settingUp} />
 {/if}
+
+{#snippet speechButton()}<Button variant="outline" size="sm" class="pointer-coarse:min-h-11" onclick={() => (settingUp = true)}>{speech.data?.state === "downloading" ? "Show progress" : "Set up speech"}</Button>{/snippet}

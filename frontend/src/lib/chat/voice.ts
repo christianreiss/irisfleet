@@ -149,9 +149,9 @@ export class VoiceMachine {
 /** Why the socket closed, in words (docs/chat.md: 4001, 4003 with a code as the reason). */
 export function closeWords(code: number, reason: string): string {
   if (code === 4001) return "You are signed out.";
-  if (reason === "voice_missing") return "Speaking is not set up yet.";
+  if (reason === "voice_missing") return "Speech is not set up yet.";
   if (reason === "voice_unreachable") return "The voice service does not answer.";
-  if (reason === "voice_off") return "Speaking was switched off.";
+  if (reason === "voice_off") return "Speech was switched off.";
   return "The connection broke.";
 }
 

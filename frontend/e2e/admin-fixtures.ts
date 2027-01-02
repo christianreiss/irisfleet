@@ -924,6 +924,11 @@ export function fixture(pathname: string): Record<string, unknown> {
         ],
         authorization_mode: "strict",
       };
+    case "/admin/speech":
+    case "/admin/speech/prepare":
+      return { enabled: true, state: "ready", bytes: 1_100_000_000, done: 1_100_000_000, error: null, voices: ["F1", "F2"] };
+    case "/admin/speech/status":
+      return { state: "off" };
     case "/admin/calls":
       return { enabled: true, voice: "ready", phones: 1 };
     case "/admin/agent-messaging/state":

@@ -8,6 +8,7 @@
   import * as Popover from "#lib/components/ui/popover/index.ts";
   import { Checkbox } from "#lib/components/ui/checkbox/index.ts";
   import * as RadioGroup from "#lib/components/ui/radio-group/index.ts";
+  import { createAgentDictation } from "#lib/components/speech/dictation.svelte.ts";
   import ChatUploads from "#lib/components/portal/ChatUploads.svelte";
   import ComposerField from "#lib/components/portal/ComposerField.svelte";
   import ReplyTarget from "#lib/components/portal/ReplyTarget.svelte";
@@ -29,6 +30,7 @@
   let input = $state<HTMLTextAreaElement | null>(null);
   export function focus() { input?.focus(); }
 
+  const dictation = createAgentDictation({ key: () => draft.room, text: () => draft.text, write: (text) => (draft.text = text), input: () => input, limit: () => 30000 });
   const busy = $derived(draft.post.busy);
   const failed = $derived(draft.post.failedAs(draft.message));
   const unconfirmed = $derived(failed !== null && failed.refused === null);
@@ -62,7 +64,7 @@
   {#if failed?.refused}<p role="alert" class="pb-2 text-body-sm text-destructive">Not sent: {failed.refused}</p>{/if}
   <ComposerField id="room-message" label="Message this conversation" placeholder="Write to the room…" maxlength={30000} value={draft.text} oninput={(text) => (draft.text = text)} {onsend}
     {canSend} {busy} sendLabel={unconfirmed ? "Retry send" : "Send"} describedBy={nobodyOnline ? "room-nobody-online" : undefined}
-    bind:input {attachments} {tools} context={draft.replyTo ? replying : undefined} note={nobodyOnline || unconfirmed || nobodyChosen ? note : undefined} />
+    bind:input {dictation} {attachments} {tools} context={draft.replyTo ? replying : undefined} note={nobodyOnline || unconfirmed || nobodyChosen ? note : undefined} />
 {/if}
 
 {#snippet replying()}<ReplyTarget name={replyTarget?.name ?? "an earlier message"} text={replyTarget?.content} oncancel={() => (draft.replyTo = undefined)} />{/snippet}

@@ -11,6 +11,8 @@ export interface VoiceRun extends VoiceView {
   path: string;
   /** The answer that is read out. */
   message: string | null;
+  /** The field that dictates; a page can have several. */
+  owner: string | null;
   /** Over: what is left to say is why. */
   broken: string | null;
   /** Dictation was told to stop and waits for the last words. */
@@ -22,6 +24,9 @@ interface Options {
   mode: VoiceMode;
   path: string;
   message?: string;
+  owner?: string;
+  /** Where it connects; Iris Chat's own by default. */
+  socket?: string;
   /**
    * The first message of the socket; asked once the microphone is granted. `move` says that the page goes on
    * to another address (a new conversation got its own) and answers false when this was stopped meanwhile.
@@ -65,7 +70,7 @@ export function startVoice(options: Options): void {
   let lock: WakeLockSentinel | null = null;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let over = false;
-  const run: VoiceRun = { ...emptyView(), mode: options.mode, path: options.path, message: options.message ?? null, broken: null, finishing: false };
+  const run: VoiceRun = { ...emptyView(), mode: options.mode, path: options.path, message: options.message ?? null, owner: options.owner ?? null, broken: null, finishing: false };
   voice.run = run;
   const mine = () => !over && voice.run !== null;
 
@@ -154,7 +159,7 @@ export function startVoice(options: Options): void {
     catch (cause) { return end(cause instanceof Error ? cause.message : "Could not start"); }
     if (over) return;
     awake();
-    socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}/admin/chat/voice/session`);
+    socket = new WebSocket(`${location.protocol === "https:" ? "wss:" : "ws:"}//${location.host}${options.socket ?? "/admin/chat/voice/session"}`);
     socket.binaryType = "arraybuffer";
     socket.onopen = () => {
       socket!.send(JSON.stringify(first));

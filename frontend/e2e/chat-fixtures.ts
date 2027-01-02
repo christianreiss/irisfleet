@@ -247,7 +247,7 @@ export async function chatServer(page: Page, initial: { details?: Record<string,
     if (path === "/status") return ok(server.status);
     if (path === "/module") {
       if (body?.credit !== undefined) server.credit.credit = body.credit;
-      return ok({ enabled: true, voice: body?.voice ?? server.status.voice.state !== "off", ...server.credit });
+      return ok({ enabled: true, ...server.credit });
     }
     if (path === "/voice/prepare") {
       server.status = { ...server.status, voice: { ...server.status.voice, state: "downloading", done: server.status.voice.bytes / 4, error: null } };

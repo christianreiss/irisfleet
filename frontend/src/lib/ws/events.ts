@@ -508,6 +508,7 @@ export const DEFAULT_INVALIDATIONS: WsInvalidationMap = {
   "browser.changed": [["browser"]],
   "calls.module": [["calls"]],
   "calls.ended": [["calls"]],
+  "speech.module": [["speech"], ["calls"], ["chat", "status"]],
 };
 
 /**

@@ -274,13 +274,13 @@ test("the first use asks before it downloads, shows the progress and becomes rea
   const { server, all } = await serve(page, "missing");
   await page.goto(`/admin/chat/${CHAT_ID}`);
   await page.getByRole("button", { name: "Talk" }).click();
-  const dialog = page.getByRole("dialog", { name: "Set up speaking" });
-  await expect(dialog).toContainText("It needs 1.1 GB of speech models once.");
+  const dialog = page.getByRole("dialog", { name: "Set up speech" });
+  await expect(dialog).toContainText("It needs 1.1 GB of models once.");
   await expect(dialog.getByRole("link", { name: "Parakeet TDT 0.6B v3" })).toHaveAttribute("href", "https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3");
   await dialog.getByRole("button", { name: "Download" }).click();
   await expect(dialog.getByRole("progressbar")).toBeVisible();
   server.status = status("ready");
-  await expect(dialog.getByRole("status")).toHaveText("Speaking is ready.", { timeout: 8000 });
+  await expect(dialog.getByRole("status")).toHaveText("Speech is ready.", { timeout: 8000 });
   expect(all).toHaveLength(0);
 });
 
@@ -302,8 +302,8 @@ for (const state of ["off", "unreachable"] as const) {
   });
 }
 
-test("voice and speed stay in this browser, and an admin switches speaking", async ({ page }) => {
-  const { server, all } = await serve(page);
+test("voice and speed stay in this browser, and the switch is the fleet's", async ({ page }) => {
+  const { all } = await serve(page);
   await page.goto(`/admin/chat/${CHAT_ID}`);
   await page.getByRole("button", { name: "Chat settings" }).click();
   const sheet = page.getByRole("dialog", { name: "Chat settings" });
@@ -313,8 +313,7 @@ test("voice and speed stay in this browser, and an admin switches speaking", asy
   await page.getByRole("option", { name: "1.2×" }).click();
   await sheet.getByRole("button", { name: "Try on the last answer" }).click();
   await expect.poll(() => all[0]?.sent[0]).toMatchObject({ mode: "read", voice: "M3", speed: 1.2 });
-  await sheet.getByRole("switch", { name: "Speaking" }).click();
-  await expect.poll(() => server.calls.find((c) => c.path === "/module")?.body).toEqual({ enabled: true, voice: false });
+  await expect(sheet.getByRole("link", { name: "Speech settings" })).toHaveAttribute("href", "/admin/settings#speech");
 });
 
 test("an admin lets the API credit answer first, and an answer says what paid for it", async ({ page }) => {
@@ -446,7 +445,7 @@ for (const [colorScheme, width] of [["light", 1440], ["dark", 390], ["dark", 144
     server.status = status("missing");
     await page.reload();
     await page.getByRole("button", { name: "Talk" }).click();
-    await expect(page.getByRole("dialog", { name: "Set up speaking" })).toBeVisible();
+    await expect(page.getByRole("dialog", { name: "Set up speech" })).toBeVisible();
     await check("setup");
     await page.keyboard.press("Escape");
   });

@@ -1,4 +1,5 @@
 /** Iris Chat over `/admin/chat` (docs/chat.md, "Console API"). Everything is scoped to the signed-in user by the server. */
+import type { Speech } from "./speech";
 import { api, ApiError } from "./client.ts";
 import type { Engine } from "../constants/engines.ts";
 import type { ChattyPreview } from "./chatty.ts";
@@ -17,7 +18,7 @@ export interface ChatStatus {
   /** This user has the switch "Fleet admin". */
   fleet_admin: boolean;
 }
-export interface Voice { state: "off" | "unreachable" | "missing" | "downloading" | "ready"; bytes: number; done: number; error: string | null; voices: string[] }
+export type Voice = Speech;
 export interface Conversation {
   id: string; title: string; selection: Selection | null; pinned: boolean; archived: boolean;
   created_at: string; updated_at: string; running: boolean;
@@ -123,7 +124,7 @@ export interface PushState { key: string; devices: number }
 
 /** The fleet's switches. `credit`: the monthly API credit answers before a subscription does. */
 export interface ChatModule {
-  enabled: boolean; voice: boolean; credit: boolean;
+  enabled: boolean; credit: boolean;
   credit_state: "none" | "ready" | "paused" | "used_up"; credit_renews_at: string | null;
 }
 
@@ -171,7 +172,7 @@ export const exportUrl = (id: string, format: "md" | "docx" | "pdf") => `/admin/
 export const chatApi = {
   status: () => api.get<ChatStatus>("/admin/chat/status"),
   module: () => api.get<ChatModule>("/admin/chat/module"),
-  setModule: (change: { enabled: boolean; voice?: boolean; credit?: boolean }) => api.put<ChatModule>("/admin/chat/module", change),
+  setModule: (change: { enabled: boolean; credit?: boolean }) => api.put<ChatModule>("/admin/chat/module", change),
   prepareVoice: () => api.post<Voice>("/admin/chat/voice/prepare"),
   list: (archived: boolean, query: string, cursor?: number | null) => {
     const params = new URLSearchParams({ archived: archived ? "1" : "0" });

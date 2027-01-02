@@ -13,11 +13,8 @@
   import Telescope from "@lucide/svelte/icons/telescope";
   import X from "@lucide/svelte/icons/x";
   import AudioLines from "@lucide/svelte/icons/audio-lines";
-  import Mic from "@lucide/svelte/icons/mic";
-  import { onDestroy, tick, untrack } from "svelte";
-  import { toast } from "svelte-sonner";
-  import { page } from "$app/state";
-  import { appendHeard, dictated } from "#lib/chat/voice.ts";
+  import { untrack } from "svelte";
+  import { createDictation } from "#lib/components/speech/dictation.svelte.ts";
   import { Button } from "#lib/components/ui/button/index.ts";
   import ComposerField from "#lib/components/portal/ComposerField.svelte";
   import { chatApi, fileUrl, type ChatEngine, type ChatStatus, type FileRef, type Mode, type Selection } from "#lib/api/chat.ts";
@@ -26,7 +23,6 @@
   import { cn } from "#lib/utils/cn.ts";
   import ModelChip from "./ModelChip.svelte";
   import { attachments, chatUi, type Attachment } from "./state.svelte.ts";
-  import { finishVoice, startVoice, stopVoice, voice } from "./voice.svelte.ts";
 
   type Props = {
     conversation: string | null;
@@ -116,41 +112,10 @@
     chatUi.voiceSetup = true;
     return true;
   }
-  const dictating = $derived(voice.run?.mode === "dictate");
-  let provisional = $state<{ from: number; to: number } | null>(null);
-  /** The draft around the cursor as it was, and what was heard for good. */
-  let spot = { before: "", after: "", final: "" };
-  function dictate() {
-    if (dictating) return finishVoice();
-    if (setUp()) return;
-    const from = input?.selectionStart ?? text.length;
-    spot = { before: text.slice(0, from), after: text.slice(input?.selectionEnd ?? from), final: "" };
-    const at = stored;
-    startVoice({
-      mode: "dictate", path: page.url.pathname, start: () => ({ type: "start", mode: "dictate" }),
-      words: (heard, final) => {
-        if (at !== stored) return;
-        if (final) spot.final = appendHeard(spot.final, heard);
-        const next = dictated(spot.before, spot.after, spot.final, final ? "" : heard.trim());
-        write(next.text.slice(0, status.limits.text_chars));
-        provisional = !final && next.to > next.from ? { from: next.from, to: next.to } : null;
-        void tick().then(() => input?.setSelectionRange(next.to, next.to));
-      },
-      ended: (problem) => { if (problem) toast.error(problem); },
-    });
-    input?.focus();
-  }
-  $effect(() => { if (!dictating) provisional = null; });
-  // Another draft is not the one that is dictated into.
-  $effect.pre(() => { void stored; return () => untrack(() => { if (voice.run?.mode === "dictate") stopVoice(); }); });
-  onDestroy(() => { if (voice.run?.mode === "dictate") stopVoice(); });
-  /** Before the field hears them: the stroke that ends dictation must not also send. */
-  function keys(event: KeyboardEvent) {
-    if (!dictating || !(event.key === "Escape" || (event.key === "Enter" && event.target === input))) return;
-    event.preventDefault();
-    event.stopPropagation();
-    finishVoice();
-  }
+  const dictation = createDictation(
+    { key: () => stored, text: () => text, write, input: () => input, limit: () => status.limits.text_chars },
+    () => ({ socket: "/admin/chat/voice/session", offered: () => speaking, ready: () => status.voice.state === "ready", setUp: () => { chatUi.voiceSetup = true; } }),
+  );
 
   async function send() {
     const at = key;
@@ -174,10 +139,9 @@
   }
 </script>
 
-<!-- svelte-ignore a11y_no_static_element_interactions -- Enter and Escape end dictation from anywhere in the composer -->
-<div onpaste={paste} onkeydowncapture={keys}>
-  <ComposerField id="chat-message" label="Message" formLabel="Write a message" bind:input value={text} oninput={write} onsend={() => void send()} canSend={canSend && !dictating} {busy} {onstop}
-    readonly={dictating} {provisional} idle={ontalk && speaking && selection && !busy && !dictating && !text && !items.length ? talkButton : undefined}
+<div onpaste={paste}>
+  <ComposerField id="chat-message" label="Message" formLabel="Write a message" bind:input value={text} oninput={write} onsend={() => void send()} {canSend} {busy} {onstop}
+    {dictation} idle={ontalk && speaking && selection && !busy && !dictation.on && !text && !items.length ? talkButton : undefined}
     placeholder={research && engine?.web_search ? "Takes several minutes and ends with a report and its sources." : "Ask anything"} maxlength={status.limits.text_chars} quiet>
     {#snippet context()}
       {#if project}
@@ -223,14 +187,10 @@
       {/if}
       <!-- Beside the microphone the model's name is cut short before anything goes to a second line. -->
       <div class={speaking ? "flex min-w-24 flex-1 basis-24" : "contents"}><ModelChip engines={status.engines} {selection} {onSelect} /></div>
-      {#if speaking}
-        <Button type="button" variant="ghost" size="icon" class={cn("shrink-0 rounded-full pointer-coarse:h-11 pointer-coarse:w-11", dictating && "bg-accent text-accent-foreground")} aria-label={dictating ? "Stop dictation" : "Dictate"} title={dictating ? "Stop dictation" : "Dictate"} aria-pressed={dictating} disabled={voice.run?.finishing && dictating} onclick={dictate}><Mic class="h-4 w-4" aria-hidden="true" /></Button>
-      {/if}
     {/snippet}
     {#snippet below()}
       {@const said = problem || error || (text.length > status.limits.text_chars ? "The message is too long." : "")}
       {#if said}<p class="px-3 text-body-sm text-destructive" role="alert">{said}</p>{/if}
-      <p class={["px-3 text-body-sm text-muted-foreground", !dictating && "sr-only"]} role="status">{!dictating ? "" : voice.run?.finishing ? "Writing down the last words…" : voice.run?.phase === "connecting" ? "Starting the microphone…" : "Listening. Enter or Escape stops."}</p>
     {/snippet}
   </ComposerField>
 </div>

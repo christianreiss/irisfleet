@@ -232,7 +232,7 @@
           {/if}
         </div>
       {/if}
-      <Composer {attachments} context={conversation.replyTargets[agent.id] ? replying : undefined} hasAttachments={Boolean(conversation.uploads[agent.id]?.length)} sending={conversation.sending} {draft}
+      <Composer conversation={agent.id} {attachments} context={conversation.replyTargets[agent.id] ? replying : undefined} hasAttachments={Boolean(conversation.uploads[agent.id]?.length)} sending={conversation.sending} {draft}
         blockedReason={composerReason} readOnly={agent.read_only && !resumes} {placeholder}
         hint={resumes && gate.composerHint ? `${gate.composerHint} · text only` : gate.composerHint}
         sendLabel={gate.sendability === "restarts" ? "Continue" : "Send"}

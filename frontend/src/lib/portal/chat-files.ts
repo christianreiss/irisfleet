@@ -1,5 +1,5 @@
 import { api } from '#lib/api/client.ts';
-export interface ChatFile { id: string; name: string; mime_type: string; size_bytes: number; status: string; uploaded_bytes: number; sha256?: string; processing?: {state: string; error?: string; frames?: Array<{variant: string; timestamp: number}>; transcript?: string} }
+export interface ChatFile { id: string; name: string; mime_type: string; size_bytes: number; status: string; uploaded_bytes: number; sha256?: string; processing?: {state: string; error?: string; frames?: Array<{variant: string; timestamp: number}>; transcript?: string; transcript_missing?: string} }
 export interface UploadItem { id: string; file: File; progress: number; state: 'uploading' | 'ready' | 'failed'; error?: string }
 export function attachmentBase(session: string) { return session.startsWith('room:') ? `/admin/agent-messaging/chats/${encodeURIComponent(session.slice(5))}/attachments` : `/admin/agent-sessions/${encodeURIComponent(session)}/attachments`; }
 export function attachmentUrl(session: string, id: string, variant?: string, inline = false) { return `${attachmentBase(session)}/${encodeURIComponent(id)}/content?inline=${inline ? '1' : '0'}${variant ? `&variant=${encodeURIComponent(variant)}` : ''}`; }

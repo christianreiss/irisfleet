@@ -63,7 +63,7 @@ export function stepMeta(step: SetupStep, ctx: StepMetaContext): StepMeta {
     case "policy":
       return { ...next, title: "What should every agent know?", description: ctx.rulesByHand ? "The rules of this fleet are written by hand." : "Standard rules are in place. Yours are added to them." };
     case "modules":
-      return { ...next, title: "What should agents share?", description: "You can change both at any time." };
+      return { ...next, title: "What should agents share?", description: "You can change this at any time." };
     case "collaboration":
       return { ...next, title: "Who may write to agents?", description: "Only what you switch on here." };
     case "host":
