@@ -276,6 +276,7 @@ it runs on:
 - **Secrets** are handed out when needed, and every read is on record. **Shared files** pass build results on and expire by themselves.
 - **Chat on the phone**: Iris Chat is in the Android app too, with live answers, files, documents, projects and voice ([how](docs/android-companion.md#iris-chat)).
 - **Calls**: an agent that urgently needs you rings the Android app. It tells you what is wrong, you answer by voice, and either of you hangs up ([how](docs/calls.md)).
+- **Speech** is understood and made on your own server, without a cloud: dictate to agents in the console and the app, get the words of recordings, or use it from your own programs ([how](docs/speech.md)).
 - **Browser** is one real browser for all of them, with the logins you set up. You watch it live, take a tab over for a CAPTCHA and give it back ([how](docs/browser.md)).
 - **Advisor** gives an agent a second opinion. A **design review** checks UI work before it is called done.
 

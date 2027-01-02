@@ -48,6 +48,8 @@ What the agent waits for stands above the text field, with its choices; a text o
 
 A message shows how far it got: queued, delivered, read. Until it is delivered you can **Withdraw** it. Drafts stay with their conversation.
 
+The **microphone** in the field writes down what you say, at the cursor; nothing is sent by itself. Press it again, **Enter** or **Escape** to end. It appears once speech is set up under **Settings → Agents → Speech**. Under a recording or film that reached an agent without its words stands why.
+
 - **Agent info** has the task, directory and branch, **Reconnect receiver** and, under *Technical details*, what you need for a diagnosis.
 - **Standing agent** (in *Agent info*, for agents started from the console) reserves the name. Any message then wakes the agent, also after its session closed, and no idle timeout closes it.
 - **More** has **Connection details**, **Open host** and **Stop agent…**.
@@ -150,6 +152,7 @@ Install the Iris app (`io.uggs.orchestrator`, Android 8 or newer). Open **My acc
 
 - The app has the pages you know from here: Overview, Agents, [Chat](chat), Accounts, Hosts and Settings. With the chat, Settings is the gear at the top of Overview. What needs you stands on its **Overview**, with the answers.
 - A host that asks for access stands there, too. Allowing it does not allow a tool or command inside an agent.
+- The **microphone** dictates to your own server, wherever the app reaches it (app 1.5.0).
 - **Notify me about every reply**, in a chat's menu, decides whether ordinary replies notify you. Important notices and blockers always do.
 - Push notifications need Firebase; see `docs/android-companion.md`. Without it, the app works while it is open.
 

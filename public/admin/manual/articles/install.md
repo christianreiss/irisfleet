@@ -75,7 +75,7 @@ Recovery on the server, without the console: `bin/install.sh reset-owner-passwor
 | Accounts | One canonical credential per selected engine. Each engine's badge says what is stored: **Not connected yet**, **Waiting for check** (stored, the provider check is still to come), **Verified**, or **Sign-in failed** (the stored login was rejected, so the panel opens on **Sign in here**). Skipped when no engine was chosen. | no |
 | Fleet defaults | Model and reasoning effort — **and the write that activates MCP**, so this step saves instead of offering Skip. | no |
 | Agent rules | Optional custom instructions, added to the standard rules every host already gets. Rules written by hand are changed under **Library › Agent rules** instead. | no |
-| Modules | Projects and Secrets, both off until enabled. | no |
+| Modules | Projects and Secrets, both off until enabled, and the download for speech (1.1 GB). It runs on while you continue. | no |
 | Collaboration | Agent sessions and Messaging, both off until enabled. | no |
 | First host | Optional. Registers a host, prints its one-time installer command and follows the install. Once the first agent runs there, the step opens its conversation. | no |
 

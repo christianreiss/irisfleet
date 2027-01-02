@@ -49,8 +49,8 @@ asks for the microphone and needs an https address.
 - **A recording** you attach (up to 15 minutes) becomes its text. That can take
   up to two minutes.
 
-Voice and speed are in **Chat settings** and belong to this browser. Owners and
-admins find the switch **Speaking** there.
+Voice and speed are in **Chat settings** and belong to this browser. The switch
+for all speech is under **Settings → Agents → Speech**.
 
 ## Answers
 

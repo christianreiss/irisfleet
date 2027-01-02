@@ -20,7 +20,7 @@ Fleet plan: `iris-chat`. This document describes the whole chat. The module swit
 | Tools | `POST /internal/chat/mcp` on the API | The only MCP server a chat turn sees |
 | Runner | `chat-runner` Compose service, `runner/chat_app.py` | One vendor CLI process per turn, normalized to one event stream |
 | Sandbox | `chat-sandbox` Compose service, `chat-sandbox/` | Runs code a model wrote, reads office files, renders pages; no network, no credential |
-| Voice | `chat-voice` Compose service, `chat-voice/` | Speech to text and text to speech on the processor; gets raw sound and text only, holds no credential |
+| Voice | `chat-voice` Compose service, `chat-voice/` | Hears and speaks for all of Iris ([speech.md](speech.md)) |
 
 Every conversation belongs to one console user. Nobody else can read it, not even
 an owner; another user's id answers 404.
@@ -328,11 +328,8 @@ therefore starts the next process at once (`keep_warm`, Claude only so far). It 
 prompt for at most a minute, two of them at a time, and serves only a turn with the same
 account, model, instructions and tools; for every other turn it is thrown away.
 
-**The models are not part of Iris.** `chat-voice` downloads them (1.1 GB) after a click on
-the page, pinned and checked by hash: Parakeet TDT 0.6B v3 by NVIDIA (CC BY 4.0), Supertonic
-3 by Supertone (OpenRAIL-M, with rules for its use, for example no imitation of real people)
-and Silero VAD (MIT). They leave the memory after 15 minutes without use. The switch
-`chat_voice_enabled` turns speaking off, without touching the rest.
+The same service hears and speaks for the rest of Iris. Its models, the download, the switch and who goes first are in
+[speech.md](speech.md).
 
 ### The socket `GET /admin/chat/voice/session`
 
@@ -602,7 +599,7 @@ the standard envelope. While the module is off, everything except `status` answe
 | `POST /conversations/:id/seen` | The user has seen it: clears `unread`, and within five seconds of the end of an answer nobody is notified |
 | `POST /voice/prepare` | Downloads the speech models → `Voice` (below) |
 | `GET /voice/session` | WebSocket ("Speaking") |
-| `GET /module`, `PUT /module` `{enabled, voice?, credit?}` | The switches; need `settings.manage` to change. Both answer `{enabled, voice, credit, credit_state, credit_renews_at}`; `credit_state` is `none` (no Anthropic key has a monthly credit), `ready`, `paused` (the keys cool down after a refusal) or `used_up` |
+| `GET /module`, `PUT /module` `{enabled, credit?}` | The switches; need `settings.manage` to change. Both answer `{enabled, credit, credit_state, credit_renews_at}`; `credit_state` is `none` (no Anthropic key has a monthly credit), `ready`, `paused` (the keys cool down after a refusal) or `used_up` |
 
 `parent_id` is the message the new one follows: the last answer or agent message, or
 null for the first message. **Editing** an earlier question sends the new text with the

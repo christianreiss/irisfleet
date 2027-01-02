@@ -1187,7 +1187,8 @@ step_apptier() {
     fatal "the API or a worker did not become healthy; check \`docker compose logs api media-worker slop-worker\`"
   # Optional: without auth-login only "Sign in here" on the Accounts page is
   # missing, without chat-runner only the chat, without chat-sandbox only its
-  # files and programs, without chat-voice only speaking.
+  # files and programs, without chat-voice only speech: dictation, talks and
+  # calls, and the words of recordings sent to agents.
   local login="" optional_up=(up -d)
   [[ " ${up[*]} " != *" --wait "* ]] || optional_up+=(--wait --wait-timeout 120)
   info "starting auth-login"
@@ -1201,7 +1202,7 @@ step_apptier() {
     warn "chat-sandbox did not become healthy; the chat reads only images, PDF and text and runs no programs until it does. \`docker compose logs chat-sandbox\`"
   info "starting chat-voice"
   compose "${optional_up[@]}" chat-voice >&2 ||
-    warn "chat-voice did not become healthy; the chat can neither listen nor speak until it does. \`docker compose logs chat-voice\`"
+    warn "chat-voice did not become healthy; Iris can neither listen nor speak until it does. \`docker compose logs chat-voice\`"
   # Provider usage deadlines run inside the API owner.
   step_done "api healthy$login"
 }

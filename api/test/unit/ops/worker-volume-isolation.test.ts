@@ -7,11 +7,12 @@ const compose = yaml.load(readFileSync(new URL('../../../../docker-compose.yml',
 };
 
 describe('offline worker storage', () => {
-  it.each([['media-worker', 'agent-chat'], ['slop-worker', 'slop/runs']])(
+  // The media worker also reaches the speech service, by its socket and nothing else (docs/speech.md).
+  it.each<string[]>([['media-worker', 'agent-chat', 'chat_voice_run:/run/voice:ro'], ['slop-worker', 'slop/runs']])(
     '%s has writable access to its own queue',
-    (serviceName, directory) => {
+    (serviceName = '', directory, ...sockets) => {
       const service = compose.services[serviceName]!;
-      expect(service.volumes).toEqual([`\${DATA_ROOT:-/var/docker_data/codex-auth.example.com}/store/${directory}:/app/storage/${directory}`]);
+      expect(service.volumes).toEqual([`\${DATA_ROOT:-/var/docker_data/codex-auth.example.com}/store/${directory}:/app/storage/${directory}`, ...sockets]);
       expect(service.network_mode).toBe('none');
       expect(service.read_only).toBe(true);
     },

@@ -8,8 +8,7 @@ It is for what burns. Everything else stays a question in the portal.
 ## What it takes
 
 - The app from 1.2.0 on a paired phone, with Firebase set up on the server ([android-companion.md](android-companion.md)).
-- The voice service `chat-voice` with its models downloaded ([chat.md](chat.md), "Speaking"). A server
-  whose Iris Chat can speak needs nothing else.
+- Speech set up on the server ([speech.md](speech.md)).
 - The switch **Settings → Agents → Calls from agents**, on by default (`agent_calls_enabled`), and
   `chat_voice_enabled` and `agent_portal_enabled`.
 

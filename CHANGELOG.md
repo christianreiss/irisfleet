@@ -1,3 +1,11 @@
+# 2027-01-02
+
+- **Dictation works everywhere, on your own server.** The Android app sent what you dictate to agents to a second server that had to be set up separately and was often reachable only at home. Now Iris writes it down itself, with the speech service that already hears and speaks for Iris Chat and for calls (NVIDIA Parakeet and Supertonic). No sound is kept, none goes to anybody else. Needs app 1.5.0; in older apps the microphone in messages to agents is gone. `COMPANION_DICTATION_URL` has no effect any more.
+- **A microphone in every message to an agent.** The chats with agents, rooms, and the chats of hosts and projects in the console have the dictation Iris Chat had.
+- **Speech has one place: Settings → Agents → Speech.** The switch, the state and the download of the models (1.1 GB, once) stand there; the setup offers the download too. The switch in the chat settings moved there and now holds for everything that hears or speaks. Dictation and calls no longer need Iris Chat to be on.
+- **Programs can use it.** `/v1/audio/transcriptions` and `/v1/audio/speech` work like OpenAI's, with your API keys for `/v1`: text, subtitles and sentence times from a recording, and mp3, opus, aac, flac, wav or pcm from a text. They cost no subscription. If the API answers with the provider's key, they go to OpenAI.
+- **Recordings for agents are understood by the same service.** The media worker no longer brings its own model, which makes it a good deal smaller. If speech is off or not set up, the file reaches the agent all the same, and under it stands why the words are missing. **On a new installation there are transcripts only after the models were downloaded.**
+
 # 2027-01-01
 
 - **Iris Chat remembers across chats.** An hour after the last message it notes in a few lines what you told it, and every later chat knows of it: if you grew roses yesterday and get a horse today, it can warn you. What you say in a project stays there. Where a web page, a search or an agent had a say, only your own words are read. You see every note under **Chat settings → From your other chats**, can delete it or switch the notes off. Chats of the last 90 days are noted one after the other in the background; each is a small request on your provider account.
