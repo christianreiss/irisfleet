@@ -119,7 +119,7 @@
     {/if}
   </div>
   <p id={noteId} class="min-h-5 px-3 pt-1 text-caption font-normal text-muted-foreground">{@render note?.()}{#if !quiet && !coarse.current}<span class={modifierOnly ? "" : "opacity-0 transition-opacity duration-operator group-focus-within/composer:opacity-100"}>{modifierOnly ? " Ctrl/⌘+Enter sends." : `${note ? " · " : ""}Enter sends · Shift+Enter adds a line`}</span>{/if}</p>
-  {#if dictation}<p class={["px-3 text-body-sm text-muted-foreground", !dictation.on && "sr-only"]} role="status">{dictation.words}</p>{/if}
+  {#if dictation && mic}<p class={["px-3 text-body-sm text-muted-foreground", !dictation.on && "sr-only"]} role="status">{dictation.words}</p>{/if}
   {@render below?.()}
 </form>
 {#if dictation?.settingUp}<SpeechSetup bind:open={dictation.settingUp} />{/if}
