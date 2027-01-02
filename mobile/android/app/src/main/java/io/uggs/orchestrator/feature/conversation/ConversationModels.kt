@@ -220,7 +220,8 @@ enum class DictationPhase { Idle, Checking, Recording, Transcribing }
 /** One-off messages the screen shows as a snackbar. */
 sealed interface ConversationEffect {
     data class Problem(val problem: ConversationProblem) : ConversationEffect
-    data object DictationOffNetwork : ConversationEffect
+    data object DictationNotSetUp : ConversationEffect
+    data object DictationUnreachable : ConversationEffect
     data object DictationBusy : ConversationEffect
     data object DictationNoSpeech : ConversationEffect
     data class AttachRefused(val reason: io.uggs.orchestrator.data.attachments.AttachRefusal) : ConversationEffect

@@ -40,12 +40,12 @@
     <string name="settings_theme_dark">Dunkel</string>
 
     <string name="settings_section_dictation">Diktat</string>
-    <string name="settings_dictation_available">In diesem Netz verfügbar</string>
-    <string name="settings_dictation_home_only">Nur im Heimnetz oder per VPN</string>
-    <string name="settings_dictation_busy">Gerade ausgelastet</string>
-    <string name="settings_dictation_not_configured">Auf diesem Server nicht eingerichtet</string>
+    <string name="settings_dictation_available">Bereit</string>
+    <string name="settings_dictation_unreachable">Der Sprachdienst antwortet nicht</string>
+    <string name="settings_dictation_off">Auf diesem Server ausgeschaltet</string>
+    <string name="settings_dictation_not_set_up">Auf dem Server noch nicht eingerichtet</string>
     <string name="settings_dictation_unknown">Noch nicht geprüft</string>
-    <string name="settings_dictation_test">Testen</string>
+    <string name="settings_dictation_test">Prüfen</string>
 
     <string name="settings_feedback">Problem melden</string>
     <string name="settings_feedback_no_permission">Dieses Gerät darf keine Meldungen senden</string>

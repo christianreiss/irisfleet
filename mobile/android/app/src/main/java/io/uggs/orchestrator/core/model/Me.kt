@@ -47,8 +47,8 @@ data class Me(
     /** Iris Chat for the app exists on this server; [chat] says whether it is switched on. */
     @SerialName("chat_protocol") val chatProtocol: Int = 0,
     val chat: Boolean = false,
-    /** The speech-to-text service this server offers (https); absent or blank: no dictation, the microphone is hidden. */
-    @SerialName("dictation_url") val dictationUrl: String? = null,
+    /** What the server can hear right now (docs/speech.md); absent on a server from before it. */
+    val speech: SpeechStatus? = null,
 ) {
     val supported: Boolean get() = companionApi >= REQUIRED_COMPANION_API
     fun can(capability: String) = capability in capabilities
@@ -56,6 +56,10 @@ data class Me(
     val canChat: Boolean get() = chatProtocol >= 1 && chat && can(Capability.CHAT)
     fun canAll(vararg required: String) = required.all { it in capabilities }
 }
+
+/** `off`, `missing`, `downloading`, `unreachable` or `ready`. */
+@Serializable
+data class SpeechStatus(val state: String = "off")
 
 /** Capability names the app gates on (server `capabilitiesForRole`). */
 object Capability {

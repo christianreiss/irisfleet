@@ -29,12 +29,6 @@ import androidx.test.core.app.ActivityScenario
 import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import io.uggs.orchestrator.app.MainActivity
-import io.uggs.orchestrator.core.time.Clock
-import io.uggs.orchestrator.data.dictation.DictationClient
-import io.uggs.orchestrator.data.dictation.DictationClips
-import io.uggs.orchestrator.data.dictation.DictationEndpoint
-import io.uggs.orchestrator.data.dictation.DictationProbe
-import io.uggs.orchestrator.data.dictation.DictationRepository
 import io.uggs.orchestrator.data.dictation.AudioRecorder
 import io.uggs.orchestrator.app.AppGraph
 import io.uggs.orchestrator.harness.CompanionTestServer
@@ -42,13 +36,7 @@ import io.uggs.orchestrator.harness.screenshot
 import io.uggs.orchestrator.harness.waitForTag
 import io.uggs.orchestrator.navigation.AppRoot
 import io.uggs.orchestrator.navigation.DeepLinks
-import okhttp3.OkHttpClient
-import okhttp3.mockwebserver.Dispatcher
 import okhttp3.mockwebserver.MockResponse
-import okhttp3.mockwebserver.MockWebServer
-import okhttp3.mockwebserver.RecordedRequest
-import okhttp3.tls.HandshakeCertificates
-import okhttp3.tls.HeldCertificate
 import org.json.JSONObject
 import org.junit.After
 import org.junit.Assert
@@ -60,7 +48,7 @@ import java.io.File
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 
-/** The composer: keyboard, attachments, and dictation against a local speech service. */
+/** The composer: keyboard, attachments, and dictation through the paired server. */
 @RunWith(AndroidJUnit4::class)
 class ComposerUiTest {
     @get:Rule(order = 0) val server = CompanionTestServer()
@@ -70,42 +58,20 @@ class ComposerUiTest {
     private val context get() = InstrumentationRegistry.getInstrumentation().targetContext
     private fun string(id: Int, vararg args: Any) = context.getString(id, *args)
 
-    // The speech service: GET /upload is the probe, POST /upload takes the clip, the rest is MCP JSON-RPC.
-    private val voice = MockWebServer()
-    @Volatile private var probeStatus = 405
-    @Volatile private var uploadAnswer: MockResponse? = null
-    private lateinit var voiceHttp: OkHttpClient
+    @Volatile private var transcription: () -> MockResponse = { CompanionTestServer.ok("""{"text":"Tag the release after the lab run"}""") }
+    private fun speech(state: String) { server.me = Regex(""""speech":\{[^}]*\},""").replace(server.me, "").replaceFirst("{", """{"speech":{"state":"$state"},""") }
 
     @Before fun setUp() {
-        val cert = HeldCertificate.Builder().commonName("localhost").addSubjectAlternativeName("localhost").build()
-        voice.useHttps(HandshakeCertificates.Builder().heldCertificate(cert).build().sslSocketFactory(), false)
-        val trust = HandshakeCertificates.Builder().addTrustedCertificate(cert.certificate).build()
-        voiceHttp = OkHttpClient.Builder().sslSocketFactory(trust.sslSocketFactory(), trust.trustManager).build()
-        voice.dispatcher = object : Dispatcher() {
-            override fun dispatch(request: RecordedRequest): MockResponse = when {
-                request.method == "GET" -> MockResponse().setResponseCode(probeStatus).setBody("{}")
-                request.path == "/upload" -> uploadAnswer ?: MockResponse().setHeader("Content-Type", "application/json").setBody("""{"upload_id":"u1"}""")
-                else -> MockResponse().setHeader("Content-Type", "application/json")
-                    .setBody("""{"jsonrpc":"2.0","id":1,"result":{"isError":false,"structuredContent":{"job_id":"j","status":"done","text":"Tag the release after the lab run"}}}""")
-            }
-        }
-        voice.start()
-        val url = voice.url("/").toString().trimEnd('/')
-        val clips = File(context.cacheDir, "test-dictation-clips")
-        val endpoint = DictationEndpoint(url)
-        val dictation = DictationRepository(
-            DictationClient(endpoint, voiceHttp, submitWaitSeconds = 1, pollMs = 50, deadlineMs = 10_000), DictationProbe(endpoint, voiceHttp), DictationClips(clips, Clock.System), Clock.System, endpoint)
-        AppGraph.dictationFactory = { dictation }
+        speech("ready")
+        server.respond("POST", "/speech/transcriptions") { transcription() }
         AppGraph.recorderFactory = { FakeRecorder() }
         InstrumentationRegistry.getInstrumentation().uiAutomation.grantRuntimePermission(context.packageName, Manifest.permission.RECORD_AUDIO)
     }
 
     @After fun tearDown() {
         scenario?.close()
-        AppGraph.dictationFactory?.invoke(context)?.let { repo -> repo.pendingClips().forEach(repo::discard) }
-        AppGraph.dictationFactory = null
+        server.graph.dictation.let { repo -> repo.pendingClips().forEach(repo::discard) }
         AppGraph.recorderFactory = null
-        voice.shutdown()
     }
 
     /** Records without a microphone: a short file, a steady level. */
@@ -195,41 +161,39 @@ class ComposerUiTest {
         compose.waitUntil(10_000) { !compose.hasTag("attachment-previews") }
     }
 
-    @Test fun dictationOffNetworkDisablesMicWithReason() {
-        probeStatus = 403
+    @Test fun withoutTheServersModelsTheMicSaysSo() {
+        speech("missing")
         open()
+        compose.waitUntil(10_000) {
+            compose.onAllNodes(hasTestTag("composer-mic")).fetchSemanticsNodes().any {
+                it.config.getOrElseNullable(SemanticsProperties.StateDescription) { null } == string(R.string.chat_dictation_not_set_up)
+            }
+        }
         compose.onNodeWithTag("composer-mic").performClick()
-        compose.waitUntil(15_000) { compose.showsText(string(R.string.chat_dictation_off_network)) }
-        Assert.assertFalse("nothing is recorded off the home network", compose.hasTag("dictation-recording"))
+        compose.waitUntil(15_000) { compose.showsText(string(R.string.chat_dictation_not_set_up)) }
+        Assert.assertFalse("nothing is recorded that nobody can hear", compose.hasTag("dictation-recording"))
         // The snackbar sits above the composer: the field it points to stays uncovered (DESIGN ACC-3).
         val snackbar = compose.onNodeWithTag("conversation-snackbar").fetchSemanticsNode().boundsInWindow
         val composerTop = compose.onNodeWithTag("composer").fetchSemanticsNode().boundsInWindow.top
         Assert.assertTrue("the snackbar ends at ${snackbar.bottom}, the composer starts at $composerTop", snackbar.height > 0 && snackbar.bottom <= composerTop + 1)
         compose.onNodeWithTag("composer-field").assertIsDisplayed()
-        compose.waitUntil(10_000) {
-            compose.onAllNodes(hasTestTag("composer-mic")).fetchSemanticsNodes().any {
-                it.config.getOrElseNullable(SemanticsProperties.StateDescription) { null } == string(R.string.chat_dictate_off_network)
-            }
-        }
-        compose.screenshot("dictation-off-network")
+        compose.screenshot("dictation-not-set-up")
+        // Set up meanwhile: the next tap asks again and records.
+        speech("ready")
+        compose.onNodeWithTag("composer-mic").performClick()
+        compose.waitForTag("dictation-recording", 15_000)
+        compose.onNodeWithTag("dictation-cancel").performClick()
     }
 
     @Test fun dictationRecordsAndInsertsIntoTheDraft() {
         val transcribing = CountDownLatch(1)
-        uploadAnswer = null
         open()
         // The mic takes the send button's place while the field is empty.
         compose.onNodeWithTag("composer-mic").performClick()
         compose.waitForTag("dictation-recording", 15_000)
         compose.screenshot("dictation-recording")
-        voice.dispatcher.let { inner ->
-            voice.dispatcher = object : Dispatcher() {
-                override fun dispatch(request: RecordedRequest): MockResponse {
-                    if (request.method == "POST" && request.path == "/upload") transcribing.await(20, TimeUnit.SECONDS)
-                    return inner.dispatch(request)
-                }
-            }
-        }
+        val heard = transcription
+        transcription = { transcribing.await(20, TimeUnit.SECONDS); heard() }
         compose.onNodeWithTag("dictation-stop").performClick()
         compose.waitForTag("dictation-transcribing", 15_000)
         compose.screenshot("dictation-transcribing")
@@ -241,7 +205,8 @@ class ComposerUiTest {
     }
 
     @Test fun dictationFailureKeepsClipForRetry() {
-        uploadAnswer = MockResponse().setResponseCode(503).setBody("starting")
+        val heard = transcription
+        transcription = { CompanionTestServer.error(503, "voice_unreachable") }
         open()
         compose.onNodeWithTag("composer-mic").performClick()
         compose.waitForTag("dictation-recording", 15_000)
@@ -250,8 +215,7 @@ class ComposerUiTest {
         compose.onNodeWithText(string(R.string.chat_clip_not_transcribed)).assertExists()
         compose.screenshot("dictation-clip-kept")
         Assert.assertEquals(1, server.graph.dictation.pendingClips().size)
-        uploadAnswer = null
-        probeStatus = 405
+        transcription = heard
         compose.onNodeWithTag("clip-retry").performClick()
         compose.waitUntil(20_000) {
             compose.onAllNodes(hasTestTag("composer-field") and hasText("Tag the release after the lab run", substring = true)).fetchSemanticsNodes().isNotEmpty()
@@ -267,7 +231,7 @@ class ComposerUiTest {
         compose.onNodeWithTag("dictation-cancel").performClick()
         compose.waitUntil(10_000) { !compose.hasTag("dictation-recording") }
         Assert.assertTrue(server.graph.dictation.pendingClips().isEmpty())
-        Assert.assertTrue(voice.requestCount <= 1)
+        Assert.assertTrue(server.requests("POST", "/speech/transcriptions").isEmpty())
     }
 
     @Test fun hardwareEnterSendsAndShiftEnterAddsALine() {

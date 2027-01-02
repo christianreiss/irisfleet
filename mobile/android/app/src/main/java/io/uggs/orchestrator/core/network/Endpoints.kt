@@ -21,6 +21,8 @@ object Endpoints {
     const val FEEDBACK = "/feedback"
     /** Calls of agents: `/current`, `/{id}/decline` and the socket `/{id}/audio`. */
     const val CALLS = "/calls"
+    /** A recording in the body, its words in the answer (docs/speech.md). */
+    const val TRANSCRIPTIONS = "/speech/transcriptions"
     /** Iris Chat (`docs/chat.md`); its paths are in `chat/data/ChatApi.kt`. */
     const val CHAT = "/chat"
 

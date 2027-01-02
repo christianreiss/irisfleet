@@ -329,7 +329,7 @@ internal fun Composer(ui: ConversationUi, vm: ConversationViewModel, media: Comp
                 val focused by interaction.collectIsFocusedAsState()
                 val colors = MaterialTheme.colorScheme
                 // The mic stays beside Send, so dictation can add to what is already written (the text is appended).
-                val mic = composer.block == null && composer.dictation.availability != DictationAvailability.NotConfigured
+                val mic = composer.block == null && composer.dictation.availability != DictationAvailability.Off
                 val placeholder = when {
                     composer.answering -> stringResource(R.string.chat_your_answer)
                     room -> stringResource(R.string.chat_write_room)
@@ -510,21 +510,21 @@ private fun ClipChip(clip: DictationClip, vm: ConversationViewModel, enabled: Bo
 
 @Composable
 private fun MicButton(dictation: DictationUi, media: ComposerMedia, vm: ConversationViewModel) {
-    val offNetwork = dictation.availability == DictationAvailability.HomeNetworkOnly
-    // The speech service answered but is busy: the mic keeps its look and says so; a tap explains, as off-network.
-    val serviceBusy = dictation.availability == DictationAvailability.Busy
-    val unavailable = stringResource(R.string.chat_dictate_off_network)
-    val serviceBusyWord = stringResource(R.string.chat_dictate_busy)
+    val unavailable = when (dictation.availability) {
+        DictationAvailability.NotSetUp -> stringResource(R.string.chat_dictation_not_set_up)
+        DictationAvailability.Unreachable -> stringResource(R.string.chat_dictation_unreachable)
+        else -> null
+    }
     val busy = dictation.phase != DictationPhase.Idle
     IconButton(
-        onClick = { if (offNetwork || serviceBusy) vm.explainDictation() else media.dictate() },
+        onClick = { if (unavailable != null) vm.startDictation() else media.dictate() },
         enabled = !busy,
         modifier = Modifier.size(Size.TouchMin).testTag("composer-mic").semantics {
-            if (offNetwork) stateDescription = unavailable else if (serviceBusy) stateDescription = serviceBusyWord
+            unavailable?.let { stateDescription = it }
         },
     ) {
-        // Off the home network the mic looks disabled but still explains itself on a tap.
-        Icon(if (offNetwork) AppIcons.MicOff else AppIcons.Mic, stringResource(R.string.chat_dictate), Modifier.size(20.dp).alpha(if (offNetwork) 0.6f else 1f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Without the service the mic looks disabled, but a tap asks the server again and says why.
+        Icon(if (unavailable != null) AppIcons.MicOff else AppIcons.Mic, stringResource(R.string.chat_dictate), Modifier.size(20.dp).alpha(if (unavailable != null) 0.6f else 1f), tint = MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
 

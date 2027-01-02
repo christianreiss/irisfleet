@@ -27,6 +27,7 @@ import io.uggs.orchestrator.data.attachments.Upload
 import io.uggs.orchestrator.data.dictation.AudioRecorder
 import io.uggs.orchestrator.data.dictation.DictationAvailability
 import io.uggs.orchestrator.data.dictation.DictationClip
+import io.uggs.orchestrator.data.dictation.DictationFailure
 import io.uggs.orchestrator.data.dictation.DictationRepository
 import io.uggs.orchestrator.data.dictation.DictationResult
 import io.uggs.orchestrator.data.dictation.appendDictation
@@ -782,31 +783,16 @@ class ConversationViewModel(
 
     // ---- Dictation ----
 
-    /** The mic was tapped (permission granted). Probes when unknown, then records or explains. */
+    /** The mic was tapped (permission granted). Records, or asks the server once more and says why not. */
     fun startDictation() {
         if (local.value.dictation != DictationPhase.Idle) return
         dictationJob = viewModelScope.launch {
             local.update { it.copy(dictation = DictationPhase.Checking) }
-            val availability = if (dictation.availability.value == DictationAvailability.Available) DictationAvailability.Available else dictation.check()
-            when (availability) {
-                DictationAvailability.HomeNetworkOnly, DictationAvailability.Unknown, DictationAvailability.NotConfigured -> {
-                    local.update { it.copy(dictation = DictationPhase.Idle) }
-                    effects.trySend(ConversationEffect.DictationOffNetwork)
-                }
-                DictationAvailability.Busy -> {
-                    local.update { it.copy(dictation = DictationPhase.Idle) }
-                    effects.trySend(ConversationEffect.DictationBusy)
-                }
-                DictationAvailability.Available -> beginRecording()
-            }
+            val availability = dictation.availability.value.takeIf { it == DictationAvailability.Available } ?: dictation.check()
+            if (availability == DictationAvailability.Available) return@launch beginRecording()
+            local.update { it.copy(dictation = DictationPhase.Idle) }
+            effects.trySend(if (availability == DictationAvailability.Unreachable) ConversationEffect.DictationUnreachable else ConversationEffect.DictationNotSetUp)
         }
-    }
-
-    /** The mic was tapped while the service is known to be out of reach: explain, never record. */
-    fun explainDictation() {
-        effects.trySend(if (dictation.availability.value == DictationAvailability.Busy) ConversationEffect.DictationBusy else ConversationEffect.DictationOffNetwork)
-        // A later tap probes again (the network may have changed without a callback, e.g. a VPN).
-        viewModelScope.launch { dictation.check(force = true) }
     }
 
     private fun beginRecording() {
@@ -838,7 +824,7 @@ class ConversationViewModel(
         local.update { it.copy(dictation = DictationPhase.Idle) }
     }
 
-    /** "Stop & insert": the recording goes to the service; the text joins the draft. */
+    /** "Stop & insert": the recording goes to the server; the text joins the draft. */
     fun finishDictation() {
         val r = recorder ?: return
         recorder = null
@@ -864,7 +850,16 @@ class ConversationViewModel(
         when (result) {
             is DictationResult.Text -> local.update { it.copy(dictation = DictationPhase.Idle, text = appendDictation(it.text, result.text)) }
             DictationResult.NoSpeech -> { local.update { it.copy(dictation = DictationPhase.Idle) }; effects.trySend(ConversationEffect.DictationNoSpeech) }
-            is DictationResult.Kept -> local.update { s -> s.copy(dictation = DictationPhase.Idle, clips = (s.clips.filterNot { it.key == result.clip.key } + result.clip)) }
+            is DictationResult.Kept -> {
+                local.update { s -> s.copy(dictation = DictationPhase.Idle, clips = (s.clips.filterNot { it.key == result.clip.key } + result.clip)) }
+                // The clip says that it waits; why is worth a word when it is not the phone's connection.
+                when (result.clip.failure) {
+                    DictationFailure.NotSetUp -> effects.trySend(ConversationEffect.DictationNotSetUp)
+                    DictationFailure.Unreachable -> effects.trySend(ConversationEffect.DictationUnreachable)
+                    DictationFailure.Busy -> effects.trySend(ConversationEffect.DictationBusy)
+                    else -> {}
+                }
+            }
         }
     }
 

@@ -350,18 +350,18 @@ private fun AppearanceSection(current: Appearance, onChange: (Appearance) -> Uni
     }
 }
 
-/** Dictation: whether it works from here, and the way to find out. */
+/** Dictation: whether the server can hear, and the way to ask it again. */
 @Composable
 private fun DictationSection(availability: DictationAvailability, testing: Boolean, onTest: () -> Unit) {
     Section(stringResource(R.string.settings_section_dictation), Modifier.testTag("settings-dictation")) {
         val word = stringResource(when (availability) {
             DictationAvailability.Available -> R.string.settings_dictation_available
-            DictationAvailability.HomeNetworkOnly -> R.string.settings_dictation_home_only
-            DictationAvailability.Busy -> R.string.settings_dictation_busy
-            DictationAvailability.NotConfigured -> R.string.settings_dictation_not_configured
+            DictationAvailability.NotSetUp -> R.string.settings_dictation_not_set_up
+            DictationAvailability.Unreachable -> R.string.settings_dictation_unreachable
+            DictationAvailability.Off -> R.string.settings_dictation_off
             DictationAvailability.Unknown -> R.string.settings_dictation_unknown
         })
-        PanelRow(word, Modifier.testTag("settings-dictation-status"), trailing = if (availability == DictationAvailability.NotConfigured) null else ({
+        PanelRow(word, Modifier.testTag("settings-dictation-status"), trailing = if (availability == DictationAvailability.Off) null else ({
             SecondaryButton(onTest, Modifier.testTag("settings-dictation-test"), enabled = !testing) {
                 if (testing) CircularProgressIndicator(Modifier.padding(end = Space.s2).size(Size.IconInline), strokeWidth = 2.dp)
                 Text(stringResource(R.string.settings_dictation_test))

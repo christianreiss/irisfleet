@@ -356,7 +356,7 @@ device without the permission is told to answer in the console.
 ## Settings
 
 Who is signed in and on which server; Notifications (switch, permission and channel health with buttons that repair them,
-channel settings); Appearance (System, Light, Dark); Dictation (whether it works from here, and Test); This device (name,
+channel settings); Appearance (System, Light, Dark); Dictation (whether the server takes it, and Check); This device (name,
 validity, server version; the permissions in plain words open on a tap); Help (report a problem:
 `POST /companion/v1/feedback` through the outbox); About (version, licences for Hanken Grotesk, JetBrains Mono, Lucide, Simple
 Icons and Lobe Icons). A value stands at the right of its name.
@@ -438,29 +438,22 @@ answers, withdraws, starts, the sign-out revoke and feedback. Each item keeps it
 
 ## Dictation
 
-The composer mic records a clip and sends it to the speech service the paired server names in
-`/me.dictation_url` (an `https://` address, set on the server with `COMPANION_DICTATION_URL`; null when unset). Without one, or with any other scheme, there is no
-dictation: the mic is hidden and Settings says "Not set up on this server". The recognized text is added to
+The composer mic records a clip (up to 5 minutes) and sends it to the paired server itself, which writes down the words with its own
+speech service and keeps nothing ([speech.md](speech.md)). It works wherever the app reaches its server. The text is added to
 the draft for review; nothing is sent automatically.
 
-- Before recording, the app probes `GET /upload` (1.5 s connect timeout). Any answer except Caddy's 403
-  means reachable. The result is kept for 60 s and dropped on a network change.
-- When the service cannot be reached from this network the mic is shown disabled. A tap explains
-  "Dictation works on the home network or VPN. Use your keyboard's mic instead." No recording starts.
-- A failed transcription keeps the clip: "Dictation not transcribed · Retry · Discard". Retry uses the same
-  idempotency key. A clip is deleted on success, on Discard, after 24 h, or at sign-out (with any unfinished
-  recording), so a Retry never uploads it to the next paired server.
-- Privacy: the audio goes to the speech service, which can be a second host. What it keeps, and for how
-  long, is that service's own policy.
-- Trust: `network_security_config.xml` accepts the system store only. The dictation client follows the
-  pairing's confirmed trust in user-installed authorities (see Pairing).
+- `/me.speech.state` decides about the mic: `ready` records; `missing`, `downloading` and `unreachable` show it dimmed, and a tap
+  asks the server again and says what is wrong; `off`, or no `speech` at all (an older server), hides it.
+- `POST /companion/v1/speech/transcriptions` takes the recording as the body and answers `{text}`.
+- A failed transcription keeps the clip: "Dictation not transcribed · Retry · Discard". A repeat is harmless. A clip is deleted on
+  success, on Discard, after 24 h, or at sign-out (with any unfinished recording), so a Retry never uploads it to the next paired server.
 
 ## Server fields the app requires
 
 All under `/companion/v1` with the device bearer. The app reads them as nullable typed fields and ignores
 unknown ones.
 
-- `GET /me`: `companion_api` (must be ≥ 2), `dictation_url` (the server sends `COMPANION_DICTATION_URL`, or null; null hides the mic), `capabilities`, `device_expires_at`, `server_version`,
+- `GET /me`: `companion_api` (must be ≥ 2), `speech: {state}` (see Dictation), `capabilities`, `device_expires_at`, `server_version`,
   `push_protocol`, `resolved_push_protocol`, the view flags `accounts_protocol`, `delivery_protocol`,
   `rooms_live_protocol`, `hosts_fleet_protocol`, `room_send_timing_protocol` (gates the room composer's "Deliver during the current turn"; with `owner` it is on by default, and off is sent as `after_turn`), and the 0.x flags it still reads (`read_sync_protocol`,
   `room_delta_protocol`, `search_protocol`, `portal_queue_protocol`, `feedback_protocol`, …).
@@ -554,8 +547,7 @@ it. `apksigner verify --print-certs` prints the fingerprints for Firebase. Distr
   Suites: Shell, Overview, Pairing, Inbox, Search, Start, Approvals, Conversation, Composer, RoomConversation, Quotas, Hosts,
   Settings, Push, Call, ReplyNotification, Upgrade. Expectations come from the string resources, so any device locale works.
   The tests run against the in-process `CompanionTestServer` (MockWebServer with TLS).
-- **Opt-in:** `DictationLiveTest` (`-e dictationUrl https://<service> -e dictationClip /data/local/tmp/<clip>.m4a [-e dictationExpect
-  <word>]`, a reachable speech service whose authority the system store trusts); `ShellUiTest.firebaseRegistersWithSelectedProject`
+- **Opt-in:** `ShellUiTest.firebaseRegistersWithSelectedProject`
   and `PushUiTest.firebaseDeliversBackgroundApproval` (`-e firebase true`, real FCM, see below).
 
 ### Opt-in live Firebase check
@@ -607,6 +599,8 @@ configuration and restart the API. The companion tables are additive, so an olde
 
 ## History
 
+- 1.5.0 (2027-01-02) dictates to the paired server instead of a second address, so it works outside the home network. Needs the server of
+  the same day; the microphone of 1.4.0 in messages to agents is gone with it.
 - 1.4.0 (2027-01-01) has chats without memory, and shows what later chats know of earlier ones. Needs the server of the same day.
 - 1.3.1 (2027-01-01) begins the Agents page with agents alone; rooms are in its filter and in its search.
 - 1.3.0 (2026-12-29) brings Iris Chat: conversations with a model, by typing or by voice, with files, documents, projects and

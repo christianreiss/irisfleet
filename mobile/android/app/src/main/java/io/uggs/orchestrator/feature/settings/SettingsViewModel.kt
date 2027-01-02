@@ -82,7 +82,7 @@ enum class FeedbackBlock { NoPermission, ServerTooOld }
 
 /**
  * Settings: server and device facts from `/me`, the notification master switch (`PATCH /device
- * notifications`), the theme, the dictation probe, "Report a problem" through the outbox, sign-out.
+ * notifications`), the theme, whether the server takes dictation, "Report a problem" through the outbox, sign-out.
  */
 class SettingsViewModel(private val app: AppGraph, private val session: SessionGraph) : ViewModel() {
     private val notificationsAction = MutableStateFlow<ActionState>(ActionState.Idle)
@@ -150,7 +150,7 @@ class SettingsViewModel(private val app: AppGraph, private val session: SessionG
         if (dictationTesting.value) return
         dictationTesting.value = true
         viewModelScope.launch {
-            try { app.dictation.check(force = true) } finally { dictationTesting.value = false }
+            try { app.dictation.check() } finally { dictationTesting.value = false }
         }
     }
 

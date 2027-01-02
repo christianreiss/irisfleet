@@ -150,8 +150,6 @@
     <string name="chat_attach">Attach</string>
     <string name="chat_send">Send</string>
     <string name="chat_dictate">Dictate</string>
-    <string name="chat_dictate_off_network">Not available on this network</string>
-    <string name="chat_dictate_busy">Dictation is busy right now</string>
     <string name="chat_block_offline">Agent offline · it can\'t receive messages</string>
     <string name="chat_block_ended">Session ended · it can\'t receive messages</string>
     <string name="chat_block_read_only">Read-only chat · replies are off</string>
@@ -185,7 +183,8 @@
     <string name="chat_deliver_now">Deliver during the current turn</string>
     <string name="chat_deliver_now_hint">Busy agents see it at their next step. Nothing is interrupted.</string>
     <string name="chat_deliver_now_share">Only when you ask someone.</string>
-    <string name="chat_dictation_off_network">Dictation works on the home network or VPN. Use your keyboard\'s mic instead.</string>
+    <string name="chat_dictation_not_set_up">Dictation is not set up on the server yet.</string>
+    <string name="chat_dictation_unreachable">The server\'s speech service does not answer. Try again in a moment.</string>
     <string name="chat_dictation_busy">Dictation is busy right now. Try again in a moment.</string>
     <string name="chat_dictation_no_speech">No speech was recognized.</string>
     <string name="chat_dictation_failed">Couldn\'t start recording.</string>

@@ -150,7 +150,8 @@ private fun ConversationScreen(vm: ConversationViewModel, nav: AppNavigator, inP
         vm.effect.collect { effect ->
             val text = when (effect) {
                 is ConversationEffect.Problem -> resources.getString(problemRes(effect.problem))
-                ConversationEffect.DictationOffNetwork -> resources.getString(R.string.chat_dictation_off_network)
+                ConversationEffect.DictationNotSetUp -> resources.getString(R.string.chat_dictation_not_set_up)
+                ConversationEffect.DictationUnreachable -> resources.getString(R.string.chat_dictation_unreachable)
                 ConversationEffect.DictationBusy -> resources.getString(R.string.chat_dictation_busy)
                 ConversationEffect.DictationNoSpeech -> resources.getString(R.string.chat_dictation_no_speech)
                 is ConversationEffect.AttachRefused -> resources.getString(attachRefusalRes(effect.reason))

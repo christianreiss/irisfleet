@@ -150,8 +150,6 @@
     <string name="chat_attach">Anhängen</string>
     <string name="chat_send">Senden</string>
     <string name="chat_dictate">Diktieren</string>
-    <string name="chat_dictate_off_network">In diesem Netz nicht verfügbar</string>
-    <string name="chat_dictate_busy">Diktat ist gerade belegt</string>
     <string name="chat_block_offline">Agent offline · kann keine Nachrichten empfangen</string>
     <string name="chat_block_ended">Sitzung beendet · kann keine Nachrichten empfangen</string>
     <string name="chat_block_read_only">Nur lesbar · Antworten sind aus</string>
@@ -185,7 +183,8 @@
     <string name="chat_deliver_now">Noch im laufenden Turn zustellen</string>
     <string name="chat_deliver_now_hint">Beschäftigte Agenten sehen es beim nächsten Schritt. Nichts wird unterbrochen.</string>
     <string name="chat_deliver_now_share">Nur, wenn du jemanden fragst.</string>
-    <string name="chat_dictation_off_network">Diktieren funktioniert im Heimnetz oder per VPN. Nutze stattdessen das Mikrofon deiner Tastatur.</string>
+    <string name="chat_dictation_not_set_up">Diktieren ist auf dem Server noch nicht eingerichtet.</string>
+    <string name="chat_dictation_unreachable">Der Sprachdienst des Servers antwortet nicht. Versuch es gleich noch einmal.</string>
     <string name="chat_dictation_busy">Das Diktieren ist gerade ausgelastet. Versuch es gleich noch einmal.</string>
     <string name="chat_dictation_no_speech">Keine Sprache erkannt.</string>
     <string name="chat_dictation_failed">Die Aufnahme konnte nicht starten.</string>

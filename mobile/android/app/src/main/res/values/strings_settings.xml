@@ -40,12 +40,12 @@
     <string name="settings_theme_dark">Dark</string>
 
     <string name="settings_section_dictation">Dictation</string>
-    <string name="settings_dictation_not_configured">Not set up on this server</string>
-    <string name="settings_dictation_available">Available on this network</string>
-    <string name="settings_dictation_home_only">Home network or VPN only</string>
-    <string name="settings_dictation_busy">Busy right now</string>
+    <string name="settings_dictation_not_set_up">Not set up on the server yet</string>
+    <string name="settings_dictation_available">Ready</string>
+    <string name="settings_dictation_unreachable">The speech service does not answer</string>
+    <string name="settings_dictation_off">Switched off on this server</string>
     <string name="settings_dictation_unknown">Not checked yet</string>
-    <string name="settings_dictation_test">Test</string>
+    <string name="settings_dictation_test">Check</string>
 
     <string name="settings_feedback">Report a problem</string>
     <string name="settings_feedback_no_permission">This device may not send reports</string>

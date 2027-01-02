@@ -147,21 +147,23 @@ class SettingsUiTest {
         compose.onNodeWithText(context.getString(R.string.settings_feedback_no_permission)).assertExists()
     }
 
-    @Test fun dictationIsNotSetUpWhenTheServerNamesNoService() {
+    private fun speech(state: String) { server.me = Regex(""""speech":\{[^}]*\},""").replace(server.me, "").replaceFirst("{", """{"speech":{"state":"$state"},""") }
+
+    @Test fun dictationIsOffWhenTheServerDoesNotHear() {
         openSettings()
         scrollTo("settings-dictation")
-        compose.onNodeWithText(context.getString(R.string.settings_dictation_not_configured)).assertExists()
+        compose.onNodeWithText(context.getString(R.string.settings_dictation_off)).assertExists()
         compose.onNodeWithTag("settings-dictation-test").assertDoesNotExist()
     }
 
-    @Test fun dictationShowsItsStatusAndCanBeTested() {
-        // An address the server names that cannot be reached from here: the status says so.
-        server.me = server.me.replaceFirst("{", "{\"dictation_url\":\"https://voice.invalid\",")
+    @Test fun dictationShowsTheServersStateAndAsksAgain() {
+        speech("missing")
         openSettings()
         scrollTo("settings-dictation")
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(context.getString(R.string.settings_dictation_not_set_up))).fetchSemanticsNodes().isNotEmpty() }
+        speech("ready")
         compose.onNodeWithTag("settings-dictation-test").performClick()
-        val words = listOf(R.string.settings_dictation_available, R.string.settings_dictation_home_only, R.string.settings_dictation_busy).map(context::getString)
-        compose.waitUntil(15_000) { words.any { compose.onAllNodes(hasText(it)).fetchSemanticsNodes().isNotEmpty() } }
+        compose.waitUntil(15_000) { compose.onAllNodes(hasText(context.getString(R.string.settings_dictation_available))).fetchSemanticsNodes().isNotEmpty() }
         compose.screenshot("settings-dictation")
     }
 

@@ -19,6 +19,9 @@ import io.uggs.orchestrator.core.live.ConnectivityNetworkMonitor
 import io.uggs.orchestrator.core.live.NetworkMonitor
 import io.uggs.orchestrator.core.network.HttpClientFactory
 import io.uggs.orchestrator.core.network.ServerTrust
+import io.uggs.orchestrator.core.network.ApiResult
+import io.uggs.orchestrator.core.network.AppError
+import io.uggs.orchestrator.core.network.Endpoints
 import io.uggs.orchestrator.core.network.UserCaTrust
 import io.uggs.orchestrator.core.store.Connection
 import io.uggs.orchestrator.core.store.ConnectionStore
@@ -34,13 +37,12 @@ import io.uggs.orchestrator.data.PairingRepository
 import io.uggs.orchestrator.data.ReadCursorSync
 import io.uggs.orchestrator.data.RevokeOutcome
 import io.uggs.orchestrator.data.UnreadLedger
+import io.uggs.orchestrator.data.RefreshReason
 import io.uggs.orchestrator.data.dictation.AudioRecorder
-import io.uggs.orchestrator.data.dictation.DictationClient
 import io.uggs.orchestrator.data.dictation.DictationClips
-import io.uggs.orchestrator.data.dictation.DictationEndpoint
-import io.uggs.orchestrator.data.dictation.DictationProbe
 import io.uggs.orchestrator.data.dictation.DictationRepository
 import io.uggs.orchestrator.data.dictation.MediaAudioRecorder
+import io.uggs.orchestrator.data.dictation.Transcription
 import io.uggs.orchestrator.data.outbox.OutboxScheduler
 import io.uggs.orchestrator.push.NotificationPresenter
 import io.uggs.orchestrator.push.PushJournal
@@ -67,8 +69,8 @@ import okhttp3.OkHttpClient
  * The process graph (manual DI), built once in `OrchestratorApp.onCreate`. It owns process
  * singletons and the current [SessionGraph].
  *
- * Tests swap the HTTP stack through [networkFactory], and dictation through [dictationFactory] and
- * [recorderFactory], before the graph is first used.
+ * Tests swap the HTTP stack through [networkFactory] and the microphone through [recorderFactory] before the
+ * graph is first used.
  */
 class AppGraph(
     context: Context,
@@ -87,23 +89,16 @@ class AppGraph(
     val pairing by lazy { PairingRepository(http, connectionStore) }
     val revoker by lazy { DeviceRevoker(connectionStore, http) { connection -> UserCaTrust.inspect(http, connection.server) } }
     val preferences by lazy { AppPreferences(flags) }
-    /**
-     * Dictation: probe and transcription against the speech-to-text service the paired server names in
-     * `/me.dictation_url`; without one there is no dictation. Clips wait in `cacheDir/dictation` for Retry.
-     */
+    /** Dictation in messages to agents, by the paired server itself. Clips wait in `cacheDir/dictation` for Retry. */
     val dictation by lazy {
-        val endpoint = DictationEndpoint()
-        (dictationFactory?.invoke(app) ?: DictationRepository(DictationClient(endpoint), DictationProbe(endpoint), DictationClips(File(app.cacheDir, DICTATION_CLIPS), clock), clock, endpoint)).also { repo ->
-            // A network change invalidates the cached availability (the next mic tap probes again).
-            scope.launch { network.available.drop(1).collect { repo.invalidate() } }
-            // The address follows the paired server's `/me`; a refresh that changes nothing keeps the cached probe.
-            // A test-supplied repository is configured by the test.
-            if (dictationFactory == null) scope.launch {
+        DictationRepository(
+            DictationClips(File(app.cacheDir, DICTATION_CLIPS), clock),
+            refresh = { session.value?.me?.run { refresh(RefreshReason.Action); current?.speech?.state } },
+            send = { file, mime -> session.value?.api?.upload(Endpoints.TRANSCRIPTIONS, file, mime, Transcription.serializer()) ?: ApiResult.Err(AppError.Offline) },
+        ).also { repo ->
+            scope.launch {
                 @OptIn(ExperimentalCoroutinesApi::class)
-                session.flatMapLatest { s ->
-                    if (s == null) flowOf<Pair<String?, Boolean>>(null to false)
-                    else s.me.me.mapNotNull { it.data }.map { it.dictationUrl to s.connection.trustUserCa }
-                }.distinctUntilChanged().collect { (url, userCa) -> repo.configure(url, userCa) }
+                session.flatMapLatest { s -> s?.me?.me?.mapNotNull { it.data }?.map { it.speech?.state } ?: flowOf(null) }.distinctUntilChanged().collect(repo::configure)
             }
         }
     }
@@ -260,8 +255,6 @@ class AppGraph(
     companion object {
         /** Swapped by instrumentation tests (MockWebServer + okhttp-tls) before the graph is created. */
         @Volatile var networkFactory: HttpClientFactory = HttpClientFactory.Default
-        /** Swapped by instrumentation tests before the graph's [dictation] is first used (a local voice service). */
-        @Volatile var dictationFactory: ((Context) -> DictationRepository)? = null
         /** Swapped by instrumentation tests: record without a microphone. */
         @Volatile var recorderFactory: ((Context) -> AudioRecorder)? = null
         /** Swapped by instrumentation tests: a call without a microphone, a loudspeaker or Telecom. Iris Chat speaks through the same sound. */

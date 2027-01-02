@@ -19,7 +19,7 @@ interface AudioRecorder {
     fun cancel()
 }
 
-/** MPEG-4/AAC at 16 kHz mono, which the speech service reads directly. */
+/** MPEG-4/AAC at 16 kHz mono, which the server reads directly. */
 class MediaAudioRecorder(private val context: Context) : AudioRecorder {
     private var recorder: MediaRecorder? = null
     private var file: File? = null
