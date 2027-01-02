@@ -19,6 +19,7 @@ test('background refreshes never lock controls or flash status text', async ({ p
     if (path === '/admin/agent-supervisor') return json({ enabled: true, effective: true, dependencies: [], states: [] });
     if (path === '/admin/agent-messaging/scopes/state') return json({ enabled: true });
     if (path === '/admin/calls') return json({ enabled: true, voice: 'ready', phones: 1 });
+    if (path === '/admin/speech') return json(adminFixture(path));
     if (/auto-update|reverse-dns|host-spawn|api-keys-in-chat|model-tier|subagent/.test(path)) return json({ status: 'ok', data: { enabled: true } });
     return json({});
   });
