@@ -10,6 +10,8 @@ import { attachCompanion } from '../../services/companion/presence.js';
 import { chatMetadataSchema } from '../../services/agent-chat/contracts.js';
 import { CHAT_ENABLED_FLAG } from '../../services/chat/contracts.js';
 import { registerCompanionCalls } from './calls.js';
+import { registerCompanionSpeech } from './speech.js';
+import { createSpeechService } from '../../services/speech/service.js';
 import { callService } from '../../services/calls/service.js';
 import { registerCompanionRooms } from './rooms.js';
 import { registerCompanionTools } from './tools.js';
@@ -146,6 +148,7 @@ export async function registerCompanionRoutes(app: FastifyInstance, ctx: RouteCo
   });
   app.addHook('preClose', () => live.stop());
   const calls = callService(ctx);
+  const speech = createSpeechService(ctx);
   calls.log = app.log;
   // While the owner can still write: what was said in an open call goes to the agent's chat.
   app.addHook('preClose', () => calls.close());
@@ -182,6 +185,7 @@ export async function registerCompanionRoutes(app: FastifyInstance, ctx: RouteCo
     registerCompanionAccountActions(app, ctx, { auth });
     registerCompanionRooms(app, ctx);
     registerCompanionCalls(app, calls, auth);
+    await registerCompanionSpeech(app, speech, auth);
     registerCompanionSearch(app, ctx, {
       auth,
       rooms,
@@ -263,8 +267,8 @@ export async function registerCompanionRoutes(app: FastifyInstance, ctx: RouteCo
         name: user.name,
         capabilities: capabilitiesForRole(user.accessLevel),
         firebase: devices.firebase(),
-        // The speech service the app dictates to; null hides the microphone.
-        dictation_url: ctx.env.COMPANION_DICTATION_URL ?? null,
+        // Dictation in messages to agents, `/companion/v1/speech/transcriptions`: `off` hides the microphone.
+        speech: { state: (await speech.state()).state },
         notifications: !!device.notifications,
         follows: [
           ...(

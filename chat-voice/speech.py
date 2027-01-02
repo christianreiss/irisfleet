@@ -12,6 +12,7 @@ import json
 import os
 import re
 from concurrent.futures import ThreadPoolExecutor
+from typing import AsyncIterator, Callable
 
 import aiohttp
 import numpy as np
@@ -21,7 +22,8 @@ HEAR_RATE, SAY_RATE, FRAME = 16_000, 22_050, 512
 #: More threads make both models slower, not faster.
 THREADS = max(1, min(4, len(os.sched_getaffinity(0))))
 VOICES = ("F1", "F2", "F3", "F4", "F5", "M1", "M2", "M3", "M4", "M5")
-WINDOW = 25 * HEAR_RATE
+#: How much of a recording is understood in one go. While somebody talks they wait for at most one such piece, so it is shorter then.
+WINDOW, SHORT_WINDOW = 25 * HEAR_RATE, 10 * HEAR_RATE
 
 with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "models.json"), encoding="utf-8") as _file:
     PINS = json.load(_file)
@@ -137,6 +139,23 @@ def pronounce(text: str, lang: str) -> str:
     return _NUMBER.sub(number, text)
 
 
+def sentences(tokens: list[str], starts: list[float], ends: list[float], lead: float, length: float) -> list[dict]:
+    """Tokens with their times as sentences. `lead` is silence that was put in front."""
+    found: list[dict] = []
+    text, begun = "", 0.0
+    for at, token in enumerate(tokens):
+        if not text.strip():
+            begun = starts[at]
+        text += token
+        last = at + 1 == len(tokens)
+        if last or (re.search(r"[.!?…]$", text) and tokens[at + 1][:1].isspace()):
+            if text.strip():
+                place = [min(length, max(0.0, moment - lead)) for moment in (begun, ends[at] if ends else starts[at])]
+                found.append({"start": place[0], "end": place[1], "text": text.strip()})
+            text = ""
+    return found
+
+
 class Speech:
     """The models in memory. One thread hears, one speaks."""
 
@@ -147,6 +166,8 @@ class Speech:
         self._asr = self._tts = self._vad = None
         self._styles: dict = {}
         self._loading = asyncio.Lock()
+        #: One piece of one recording at a time; the lock is fair, so they take turns.
+        self._recordings = asyncio.Lock()
 
     @property
     def loaded(self) -> bool:
@@ -200,18 +221,32 @@ class Speech:
             text = str(self._asr.recognize(np.concatenate([quiet, samples, quiet]), sample_rate=HEAR_RATE)).strip()
         return text
 
-    async def transcribe(self, samples: np.ndarray) -> str:
-        """A long recording, cut where it is quietest. Between two pieces a conversation gets its turn."""
-        said, at = [], 0
+    def _timed(self, samples: np.ndarray) -> list[dict]:
+        """The sentences of one piece, in seconds from its start."""
+        for lead in (0, HEAR_RATE):
+            # As in `_hear`: what comes back empty is tried once more with silence around it.
+            quiet = np.zeros(lead, np.float32)
+            result = self._asr.with_timestamps().recognize(np.concatenate([quiet, samples, quiet]), sample_rate=HEAR_RATE)
+            found = sentences(result.tokens or [], result.timestamps or [], result.end_timestamps or [], lead / HEAR_RATE, samples.size / HEAR_RATE)
+            if found or samples.size <= HEAR_RATE // 2:
+                return found
+        return []
+
+    async def transcribe(self, samples: np.ndarray, talking: Callable[[], bool] = lambda: False) -> AsyncIterator[dict]:
+        """The sentences of a long recording, cut where it is quietest. Between two pieces a conversation and every other recording get their turn."""
+        at = 0
         while at < samples.size:
-            end = min(at + WINDOW, samples.size)
-            if end < samples.size:
-                tail = samples[at + WINDOW // 2 : end]
-                loud = np.convolve(np.abs(tail), np.ones(HEAR_RATE // 5) / (HEAR_RATE // 5), "valid")
-                end = at + WINDOW // 2 + int(loud.argmin()) + HEAR_RATE // 10
-            said.append(await self.hear(samples[at:end]))
+            async with self._recordings:
+                window = SHORT_WINDOW if talking() else WINDOW
+                end = min(at + window, samples.size)
+                if end < samples.size:
+                    tail = samples[at + window // 2 : end]
+                    loud = np.convolve(np.abs(tail), np.ones(HEAR_RATE // 5) / (HEAR_RATE // 5), "valid")
+                    end = at + window // 2 + int(loud.argmin()) + HEAR_RATE // 10
+                found = await asyncio.get_running_loop().run_in_executor(self.ears, self._timed, samples[at:end])
+            for sentence in found:
+                yield {"start": round(sentence["start"] + at / HEAR_RATE, 2), "end": round(sentence["end"] + at / HEAR_RATE, 2), "text": sentence["text"]}
             at = end
-        return " ".join(filter(None, said))
 
     async def say(self, text: str, voice: str, lang: str, speed: float, steps: int) -> np.ndarray:
         return await asyncio.get_running_loop().run_in_executor(self.mouth, self._say, text, voice, lang, speed, steps)

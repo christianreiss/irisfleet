@@ -7,8 +7,8 @@
  * loaded and the first sentence is ready when somebody answers.
  */
 import type { WebSocket } from 'ws';
-import { discard, VoiceLine, type Browser } from '../chat/line.js';
-import { languageOf, Sentences } from '../chat/spoken.js';
+import { discard, VoiceLine, type Browser } from '../speech/line.js';
+import { languageOf, Sentences } from '../speech/spoken.js';
 
 export type CallState = 'ringing' | 'open' | 'ended';
 export type CallOutcome =

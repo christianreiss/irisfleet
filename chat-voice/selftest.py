@@ -1,18 +1,21 @@
-"""What chat-voice decides without its models: when somebody is done, and which files it takes."""
+"""What chat-voice decides without its models: when somebody is done, whose turn it is, and which files it takes and makes."""
 
 import asyncio
 import hashlib
+import io
 import os
 import tempfile
 import unittest
 
+import av
 import numpy as np
 from aiohttp import web
 from aiohttp.test_utils import TestClient, TestServer
 
 from ear import Ear
-from server import Voice
-from speech import FRAME, HEAR_RATE, Models, pronounce
+from encode import FORMATS
+from server import MAX_WAITING, Voice
+from speech import FRAME, HEAR_RATE, SAY_RATE, WINDOW, Models, Speech, pronounce, sentences
 
 
 class FakeSpeech:
@@ -34,12 +37,15 @@ class FakeSpeech:
         await asyncio.sleep(self.slow)
         return self.texts.pop(0) if self.texts else ""
 
-    async def transcribe(self, samples: np.ndarray) -> str:
-        return f"{samples.size} samples"
+    async def transcribe(self, samples: np.ndarray, talking=lambda: False):
+        yield {"start": 0.0, "end": 0.05, "text": f"{samples.size} samples"}
 
     async def say(self, text: str, voice: str, lang: str, speed: float, steps: int) -> np.ndarray:
         self.said.append((text, voice, lang, steps))
-        return np.ones(100, "<i2")
+        await asyncio.sleep(self.slow)
+        if text == "broken":
+            raise ValueError("cannot be spoken")
+        return np.ones(100 if steps == 5 else SAY_RATE, "<i2")
 
 
 def sound(seconds: float, level: float) -> bytes:
@@ -129,15 +135,76 @@ class EarTest(unittest.IsolatedAsyncioTestCase):
         self.assertEqual({"type": "heard", "text": "Bis hier", "final": True}, events[-1])
 
 
-class ServerTest(unittest.IsolatedAsyncioTestCase):
-    async def test_a_session(self):
-        class Present:
-            complete, task, total, done, error = True, None, 5, 0, ""
+class Present:
+    complete, task, total, done, error = True, None, 5, 0, ""
 
+
+class RecordingTest(unittest.IsolatedAsyncioTestCase):
+    def test_sentences_have_their_times(self):
+        tokens, starts = [" Um", " 3", ".", "5", " Uhr", ".", " Ja", "!"], [1.1, 1.3, 1.4, 1.5, 1.6, 1.8, 2.5, 2.7]
+        ends = [moment + 0.1 for moment in starts]
+        self.assertEqual([("Um 3.5 Uhr.", 0.1, 0.9), ("Ja!", 1.5, 1.8)],
+                         [(s["text"], round(s["start"], 2), round(s["end"], 2)) for s in sentences(tokens, starts, ends, 1, 4)])
+        self.assertEqual([], sentences([], [], [], 0, 1))
+
+    def speech(self) -> tuple[Speech, list]:
+        speech, order = Speech(None), []
+
+        def timed(samples: np.ndarray) -> list[dict]:
+            order.append((int(samples[0]), samples.size))
+            return [{"start": 1, "end": 2, "text": "x"}]
+
+        speech._timed = timed
+        return speech, order
+
+    async def test_recordings_take_turns_and_count_from_their_start(self):
+        speech, order = self.speech()
+
+        async def hear(mark: int) -> list[dict]:
+            return [s async for s in speech.transcribe(np.full(WINDOW * 2, mark, np.float32))]
+
+        first, _ = await asyncio.gather(hear(1), hear(2))
+        self.assertEqual([1, 2, 1, 2], [mark for mark, _ in order][:4])
+        self.assertEqual(1, first[0]["start"])
+        self.assertAlmostEqual(1 + order[0][1] / HEAR_RATE, first[1]["start"], places=1)
+
+    async def test_pieces_are_shorter_while_somebody_talks(self):
+        speech, order = self.speech()
+        _ = [s async for s in speech.transcribe(np.zeros(WINDOW * 2, np.float32), lambda: True)]
+        self.assertLessEqual(max(size for _, size in order), 10 * HEAR_RATE)
+
+
+class ServerTest(unittest.IsolatedAsyncioTestCase):
+    async def test_a_text_becomes_a_file(self):
+        speech = FakeSpeech()
+        async with TestClient(TestServer(Voice(speech, Present()).app())) as client:
+            order = {"pieces": ["Eins.", "broken", "Zwei."], "voice": "F2", "lang": "de"}
+            for name, (_, _, media_type) in FORMATS.items():
+                with self.subTest(name):
+                    answer = await client.post("/say", json={**order, "format": name})
+                    self.assertEqual((200, media_type), (answer.status, answer.headers["content-type"]))
+                    body = await answer.read()
+                    if name == "pcm":
+                        self.assertEqual(2 * 24_000 * 2, len(body))
+                        continue
+                    with av.open(io.BytesIO(body)) as file:
+                        self.assertAlmostEqual(2, sum(f.samples / f.sample_rate for f in file.decode(audio=0)), delta=0.1)
+            for wrong in ({"format": "exe"}, {"voice": "nobody"}, {"pieces": []}, {"pieces": ["x" * 1001]}):
+                self.assertEqual(400, (await client.post("/say", json={**order, "format": "mp3", **wrong})).status)
+            self.assertEqual(500, (await client.post("/say", json={**order, "pieces": ["broken"], "format": "mp3"})).status)
+
+    async def test_too_many_at_once_are_told_to_come_back(self):
+        speech = FakeSpeech(slow=0.2)
+        async with TestClient(TestServer(Voice(speech, Present()).app())) as client:
+            order = {"pieces": ["Eins."], "voice": "F2", "format": "pcm"}
+            answers = await asyncio.gather(*(client.post("/say", json=order) for _ in range(MAX_WAITING + 1)))
+            self.assertEqual([200] * MAX_WAITING + [503], sorted(answer.status for answer in answers))
+
+    async def test_a_session(self):
         speech = FakeSpeech("Hallo.")
         async with TestClient(TestServer(Voice(speech, Present()).app())) as client:
             self.assertEqual("ready", (await (await client.get("/health")).json())["state"])
-            self.assertEqual({"text": "800 samples"}, await (await client.post("/hear", data=bytes(1600))).json())
+            self.assertEqual({"text": "800 samples", "segments": [{"start": 0.0, "end": 0.05, "text": "800 samples"}], "duration": 0.05}, await (await client.post("/hear", data=bytes(1600))).json())
             async with client.ws_connect("/session") as socket:
                 self.assertEqual("ready", (await socket.receive_json())["type"])
                 await socket.send_json({"type": "say", "id": 7, "text": "Eins.", "lang": "de", "voice": "M1", "quick": True})

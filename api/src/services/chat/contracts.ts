@@ -6,7 +6,6 @@ import type { ResearchState } from './research.js';
 import type { ChattyPreview } from '../chatty/presentation.js';
 
 export const CHAT_ENABLED_FLAG = 'chat_enabled';
-export const VOICE_ENABLED_FLAG = 'chat_voice_enabled';
 export const RUNNER_PROTOCOL = 1;
 /** One turn may think, search and write for this long. */
 export const TURN_SECONDS = 1200;
@@ -370,7 +369,7 @@ export const handoverSchema = z
   .refine(({ to, start }) => !to !== !start, 'Either an agent or a host');
 export type HandoverInput = z.output<typeof handoverSchema>;
 export const decisionSchema = z.object({ approve: z.boolean(), confirm_text: z.string().max(500).optional() }).strict();
-export const moduleSchema = z.object({ enabled: z.boolean(), voice: z.boolean().optional(), credit: z.boolean().optional() }).strict();
+export const moduleSchema = z.object({ enabled: z.boolean(), credit: z.boolean().optional() }).strict();
 export const listSchema = z
   .object({
     archived: z.enum(['0', '1']).default('0'),

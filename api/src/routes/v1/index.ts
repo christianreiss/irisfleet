@@ -59,6 +59,8 @@ import {
   type GatewayWiring,
 } from '../../services/gateway-backends.js';
 import type { Engine } from '../../util/engine.js';
+import { createSpeechService } from '../../services/speech/service.js';
+import { registerAudioRoutes } from './audio.js';
 
 /**
  * Optional test seam — supplying any of these overrides skips the default
@@ -385,7 +387,8 @@ async function mountOpenAiCompatRoutes(
   });
 
   // Every other path: forwarded 1:1 when the request's source is `upstream`
-  // (files, audio, images, batches, ...), 404 otherwise. Own scope without body
+  // (files, images, batches, ...), 404 otherwise, except for speech on `/v1`,
+  // which this server can do itself. Own scope without body
   // parsers, so multipart and binary uploads stream through untouched.
   const catchAll = [
     killSwitchHook,
@@ -394,6 +397,7 @@ async function mountOpenAiCompatRoutes(
   ];
   await app.register(async (app) => {
     installRawBodyPassthrough(app);
+    if (surface.id === 'openai') registerAudioRoutes(app, createSpeechService(ctx), [killSwitchHook, keyResolver, makeGatewayDispatch(dispatch, { catchAll: true })]);
     app.route({ method: 'GET', url: '/v1/*', preHandler: catchAll, handler: catchAllHandler });
     app.route({ method: 'POST', url: '/v1/*', preHandler: catchAll, handler: catchAllHandler });
     app.route({ method: 'PUT', url: '/v1/*', preHandler: catchAll, handler: catchAllHandler });

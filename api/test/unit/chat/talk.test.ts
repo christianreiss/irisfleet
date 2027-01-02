@@ -3,6 +3,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { WebSocket, WebSocketServer } from 'ws';
 import type { ChatService } from '../../../src/services/chat/service.js';
 import { startSchema, Talk } from '../../../src/services/chat/talk.js';
+import { Dictation } from '../../../src/services/speech/dictation.js';
 
 const id = '3f0c2b1e-8d5a-4c6f-9b7e-1a2b3c4d5e6f';
 
@@ -39,7 +40,8 @@ describe('how long the voice service waits for the next word', () => {
       engines: { resolve: async (selection: unknown) => selection },
       store: { head: async () => null, runs: () => [], owner: { state: { subscribe: () => () => {} } } },
     } as unknown as ChatService;
-    const talk = new Talk(chat, 1, startSchema.parse({ type: 'start', ...start }), { json: () => {}, sound: () => {}, close: () => {} }, (error) => { throw error; });
+    const order = startSchema.parse({ type: 'start', ...start }), browser = { json: () => {}, sound: () => {}, close: () => {} };
+    const talk = order.mode === 'dictate' ? new Dictation(chat.voice, browser) : new Talk(chat, 1, order, browser, (error) => { throw error; });
     // Said while the models were still loading.
     talk.microphone(Buffer.alloc(1024));
     await talk.open();

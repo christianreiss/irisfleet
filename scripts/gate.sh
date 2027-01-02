@@ -103,7 +103,7 @@ gate_runner() {
     echo "[gate] FAIL  runner: uv is missing (https://docs.astral.sh/uv/)"
     failed+=(runner)
   fi
-  check "media worker events" media-worker python3 -m unittest test_job_events
+  check "media worker events" media-worker python3 -m unittest test_job_events test_worker
 }
 
 [[ ${#suites[@]} -gt 0 ]] || echo "[gate] no suite depends on the changed paths"

@@ -1,15 +1,15 @@
 /**
  * One microphone and one loudspeaker of a browser (docs/chat.md, "Speaking"):
- * a conversation by voice, dictation, or reading an answer out. What is said is
+ * a conversation by voice, or reading an answer out (dictation is `../speech/dictation.ts`). What is said is
  * an ordinary message of the conversation; no sound is kept anywhere.
  */
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { ApiError } from '../../http/errors.js';
 import { selectionSchema, textOf } from './contracts.js';
-import { discard, VoiceLine, type Browser } from './line.js';
+import { discard, VoiceLine, type Browser } from '../speech/line.js';
 import type { ChatService } from './service.js';
-import { languageOf, Sentences } from './spoken.js';
+import { languageOf, Sentences } from '../speech/spoken.js';
 
 const id = z.guid().transform((value) => value.toLowerCase());
 const voice = { voice: z.string().max(8).default('F2'), speed: z.number().min(0.7).max(1.5).default(1.05) };
@@ -18,10 +18,7 @@ export const startSchema = z.discriminatedUnion('mode', [
   z.object({ type: z.literal('start'), mode: z.literal('dictate') }).strict(),
   z.object({ type: z.literal('start'), mode: z.literal('read'), conversation_id: id, message_id: id, ...voice }).strict(),
 ]);
-type Start = z.output<typeof startSchema>;
-
-/** Who dictates thinks between the words, and no answer waits for the end of the sentence. */
-const DICTATION = { voice: 'F2', speed: 1.05, patience: 0.9 };
+type Start = Exclude<z.output<typeof startSchema>, { mode: 'dictate' }>;
 
 export class Talk extends VoiceLine {
   /** An answer was written to its end, and nothing came from the microphone since. */
@@ -42,14 +39,14 @@ export class Talk extends VoiceLine {
     browser: Browser,
     private readonly fail: (error: unknown) => void,
   ) {
-    super(browser, start.mode === 'dictate' ? DICTATION : { voice: start.voice, speed: start.speed, patience: 0 });
+    super(browser, { voice: start.voice, speed: start.speed, patience: 0 });
   }
 
   async open(): Promise<void> {
     const { start } = this;
     if (start.mode === 'talk') start.selection = await this.chat.engines.resolve(start.selection);
     const read = start.mode === 'read' ? await this.chat.store.message(this.userId, start.message_id) : null;
-    if (start.mode !== 'dictate') await this.chat.store.head(this.userId, start.conversation_id);
+    await this.chat.store.head(this.userId, start.conversation_id);
     const service = await this.chat.voice.open();
     if (this.closed) return discard(service);
     this.connect(service);
@@ -79,11 +76,6 @@ export class Talk extends VoiceLine {
     this.unfollow();
     super.end(code, reason);
   }
-  protected override opened(): void {
-    // Before the sound that waited for the models; the line tells its patience only after that.
-    if (this.start.mode === 'dictate') this.send({ type: 'listen', playing: false, patience: DICTATION.patience });
-  }
-
   protected override words(text: string): void {
     if (this.start.mode !== 'talk') return;
     this.interrupt();

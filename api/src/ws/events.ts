@@ -32,6 +32,8 @@ export const WS_EVENT_TYPES = [
   // Agents' phone calls: the switch, and that a call is over. Never what was said.
   'calls.module',
   'calls.ended',
+  // Hearing and speaking: the switch.
+  'speech.module',
   'host.daemon.changed',
   'host.daemon.operation.queued',
   'host.daemon.configured',

@@ -42,4 +42,4 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
       - name: media worker job events
         working-directory: media-worker
-        run: python3 -m unittest test_job_events
+        run: python3 -m unittest test_job_events test_worker

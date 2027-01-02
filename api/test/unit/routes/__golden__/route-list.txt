@@ -258,7 +258,10 @@ GET /admin/skill-sources/mattpocock
 GET /admin/skills
 GET /admin/skills/:slug
 GET /admin/slop-jobs/state
+GET /admin/speech
 GET /admin/speech-input
+GET /admin/speech/dictate
+GET /admin/speech/status
 GET /admin/subagent-model-selection
 GET /admin/theme
 GET /admin/topology
@@ -582,7 +585,10 @@ HEAD /admin/skill-sources/mattpocock
 HEAD /admin/skills
 HEAD /admin/skills/:slug
 HEAD /admin/slop-jobs/state
+HEAD /admin/speech
 HEAD /admin/speech-input
+HEAD /admin/speech/dictate
+HEAD /admin/speech/status
 HEAD /admin/subagent-model-selection
 HEAD /admin/theme
 HEAD /admin/topology
@@ -1013,6 +1019,7 @@ POST /admin/skills/generate
 POST /admin/skills/store
 POST /admin/slop-jobs/state
 POST /admin/speech-input/:target
+POST /admin/speech/prepare
 POST /admin/subagent-model-selection
 POST /admin/theme
 POST /admin/toasts
@@ -1104,6 +1111,7 @@ POST /companion/v1/rooms/seen
 POST /companion/v1/rooms/send
 POST /companion/v1/schedules/:id/pause
 POST /companion/v1/schedules/:id/resume
+POST /companion/v1/speech/transcriptions
 POST /connectors/mcp
 POST /cron/check
 POST /cron/report
@@ -1270,6 +1278,8 @@ POST /sync/bootstrap
 POST /sync/cache
 POST /sync/status
 POST /v1/*
+POST /v1/audio/speech
+POST /v1/audio/transcriptions
 POST /v1/chat/completions
 POST /v1/completions
 POST /v1/embeddings
@@ -1291,6 +1301,7 @@ PUT /admin/hosts/:id/secret-scope
 PUT /admin/model-policy/:engine
 PUT /admin/plans/state
 PUT /admin/quota-policy/:engine
+PUT /admin/speech
 PUT /anthropic/v1/*
 PUT /companion/v1/accounts/:id/quota-policy
 PUT /companion/v1/agents/:id/follow

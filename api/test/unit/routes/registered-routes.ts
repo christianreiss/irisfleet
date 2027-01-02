@@ -186,7 +186,8 @@ export function collectRegisteredRoutes(): RegisteredRoute[] {
     const source = stripComments(readFileSync(join(API_ROUTES, mount, 'index.ts'), 'utf8'));
     const prefix = /app\.register\([\s\S]*?registerOpenAiCompatRoutes\([\s\S]*?prefix:\s*(['"])([^'"]+)\1/.exec(source)?.[2];
     if (prefix) {
-      routes.push(...routes.filter(route => route.path.startsWith('/v1/')).map(route => ({ ...route, path: `${prefix}${route.path}` })));
+      // Speech is on `/v1` only (docs/speech.md).
+      routes.push(...routes.filter(route => route.path.startsWith('/v1/') && !route.path.startsWith('/v1/audio/')).map(route => ({ ...route, path: `${prefix}${route.path}` })));
     }
   }
   return routes;

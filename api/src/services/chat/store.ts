@@ -16,6 +16,7 @@ import { sha256Hex } from '../../security/hash.js';
 import type { Keyring } from '../../security/keyring.js';
 import { isEngine } from '../../util/engine.js';
 import { isTruthyFlagValue } from '../settings.js';
+import { speechEnabled } from '../speech/service.js';
 import { ChatActions, type ActionDraft, type StoredAction } from './actions.js';
 import { kindOf } from './files.js';
 import { seal, unseal } from './sealed.js';
@@ -23,7 +24,6 @@ import { searchMessages } from './search.js';
 import { ChatThreads } from './threads.js';
 import {
   CHAT_ENABLED_FLAG,
-  VOICE_ENABLED_FLAG,
   firstTitle,
   MAX_AUTO_TURNS,
   MAX_CONVERSATIONS,
@@ -116,7 +116,7 @@ export class ChatStore {
   // --- the module and its users
 
   voiceEnabled(): boolean {
-    return this.enabled() && isTruthyFlagValue(this.snapshot.setting(VOICE_ENABLED_FLAG), true);
+    return this.enabled() && speechEnabled(this.snapshot);
   }
   enabled(snapshot = this.snapshot): boolean {
     return snapshot.setting('api_disabled') !== '1' && isTruthyFlagValue(snapshot.setting(CHAT_ENABLED_FLAG), true);

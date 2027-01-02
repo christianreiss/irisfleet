@@ -53,7 +53,7 @@ import { ChatStore, heardOthers, type ChatRun, type StoredMessage } from './stor
 import { ChatTasks } from './tasks.js';
 import { ChatTools, linkKey, linksIn, type ToolSession } from './tools.js';
 import { startCard, workCard } from './handover.js';
-import { ChatVoice } from './voice.js';
+import { SpeechService } from '../speech/service.js';
 import { ChatWorkspace } from './workspace.js';
 
 /** So long somebody who followed an answer to its end may take to say that they saw it. */
@@ -93,7 +93,7 @@ export class ChatService {
   readonly tasks: ChatTasks;
   readonly push: ChatPush;
   private readonly phones: ChatPhones;
-  readonly voice: ChatVoice;
+  readonly voice: SpeechService;
   readonly tools: ChatTools;
   readonly admin: ChatFleetAdmin;
   private readonly side: SideTurns;
@@ -126,7 +126,7 @@ export class ChatService {
     this.agents = new ChatAgents(ctx, this.store);
     this.knowledge = new ChatKnowledge(ctx);
     const sandbox = new ChatSandbox(ctx.env);
-    this.voice = new ChatVoice(ctx.env, () => this.store.voiceEnabled());
+    this.voice = new SpeechService(ctx.env, () => this.store.voiceEnabled(), sandbox);
     this.projects = new ChatProjects(ctx.db, ctx.keyring, this.store.owner, this.store, this.bytes, fleet);
     this.connection = new ProjectConnection(ctx.keyring, this.store.owner, this.bytes, this.projects);
     this.workspace = new ChatWorkspace(this.store, this.bytes, sandbox, this.voice, this.projects);

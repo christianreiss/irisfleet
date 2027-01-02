@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { isNod, languageOf, Sentences, spoken } from '../../../src/services/chat/spoken.js';
+import { isNod, languageOf, Sentences, spoken } from '../../../src/services/speech/spoken.js';
 
 /** As it arrives: a few letters at a time. */
 function stream(text: string, size = 3): string[] {

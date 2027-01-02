@@ -113,6 +113,8 @@ services:
       DATA_ROOT: /app/storage
     volumes:
       - ${DATA_ROOT:-/var/docker_data/codex-auth.example.com}/store/agent-chat:/app/storage/agent-chat
+      # What is said in a file is understood by chat-voice.
+      - chat_voice_run:/run/voice:ro
     cpus: 2
     mem_limit: 4g
     read_only: true
@@ -123,7 +125,7 @@ services:
       - no-new-privileges:true
     network_mode: none
     healthcheck:
-      test: ["CMD", "python", "-c", "import os; p='/app/storage/agent-chat'; raise SystemExit(0 if os.path.isdir(p) and os.access(p, os.W_OK) and os.path.isfile('/models/small/model.bin') else 1)"]
+      test: ["CMD", "python", "-c", "import os; p='/app/storage/agent-chat'; raise SystemExit(0 if os.path.isdir(p) and os.access(p, os.W_OK) else 1)"]
       interval: 20s
       timeout: 5s
       retries: 3

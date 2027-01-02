@@ -1,7 +1,6 @@
 /** Iris Chat, docs/chat.md "Console API", for the console and, as listed in routes/companion/chat.ts, for the app. Everything is scoped to the caller. */
 import { randomUUID } from 'node:crypto';
 import type { FastifyInstance, FastifyReply, FastifyRequest } from 'fastify';
-import type { WebSocket } from 'ws';
 import { z } from 'zod';
 import type { RouteContext } from '../../index.js';
 import { ApiError, ConflictError, ForbiddenError, NotFoundError, ServiceUnavailableError, UnauthorizedError, ValidationError } from '../../../http/errors.js';
@@ -35,7 +34,6 @@ import {
   taskSchema,
   timingSchema,
   TEXT_CHARS,
-  VOICE_ENABLED_FLAG,
 } from '../../../services/chat/contracts.js';
 import { CHAT_CREDIT_FLAG } from '../../../services/chat/credit.js';
 import { fileName, IMAGE_TYPES, kindOf, newestByName, PDF_TYPE, TEXT_TYPE } from '../../../services/chat/files.js';
@@ -44,12 +42,14 @@ import { ChatService } from '../../../services/chat/service.js';
 import { answerMcp } from '../../../services/chat/tools.js';
 import { startSchema, Talk } from '../../../services/chat/talk.js';
 import { zip } from '../../../services/chat/zip.js';
+import { Dictation } from '../../../services/speech/dictation.js';
 import { upcoming } from '../../../services/chat/tasks.js';
 import { PRODUCT_NAME } from '../../../util/product.js';
 import { SettingsService } from '../../../services/settings.js';
-import { sameOrigin, whileSignedIn, whileThere, whileValid } from '../../../ws/guard.js';
+import { sameOrigin, whileSignedIn, whileValid } from '../../../ws/guard.js';
 import { registerWebsocketTransport } from '../../../ws/transport.js';
 import { appCaller, appDoor, mirrorChatForApp } from '../../companion/chat.js';
+import { voiceSocket } from '../../voice-socket.js';
 
 function parse<S extends z.ZodTypeAny>(schema: S, value: unknown): z.output<S> {
   const result = schema.safeParse(value);
@@ -61,8 +61,6 @@ const user = (req: FastifyRequest) => appCaller(req)?.userId ?? req.admin!.user.
 const id = (req: FastifyRequest) => parse(idSchema, req.params).id;
 /** One part of an import. */
 const IMPORT_BYTES = 40 * 1024 * 1024;
-/** Microphones and loudspeakers of one user at the same time. */
-const MAX_TALKS = 3;
 /** Open live answers of one user over all tabs, and of each paired device. */
 const MAX_STREAMS = 12;
 
@@ -102,15 +100,14 @@ export async function registerAdminChatRoutes(app: FastifyInstance, ctx: RouteCo
   const switches = async () => {
     const settings = new SettingsService(ctx.db);
     const { state, renewsAt } = await chat.credit.credit();
-    return ok({ enabled: await settings.getFlag(CHAT_ENABLED_FLAG, true), voice: await settings.getFlag(VOICE_ENABLED_FLAG, true), credit: chat.credit.enabled(), credit_state: state, credit_renews_at: renewsAt });
+    return ok({ enabled: await settings.getFlag(CHAT_ENABLED_FLAG, true), credit: chat.credit.enabled(), credit_state: state, credit_renews_at: renewsAt });
   };
   app.get('/admin/chat/module', { preHandler: app.requireAdmin }, switches);
   app.put('/admin/chat/module', { preHandler: app.requireAdmin }, async (req) => {
-    const { enabled, voice, credit } = parse(moduleSchema, req.body), settings = new SettingsService(ctx.db);
+    const { enabled, credit } = parse(moduleSchema, req.body), settings = new SettingsService(ctx.db);
     await settings.set(CHAT_ENABLED_FLAG, enabled ? '1' : '0');
-    if (voice !== undefined) await settings.set(VOICE_ENABLED_FLAG, voice ? '1' : '0');
     if (credit !== undefined) await settings.set(CHAT_CREDIT_FLAG, credit ? '1' : '0');
-    await new AdminEventsService(ctx.db).record({ type: 'chat.module', payload: { user_id: user(req), enabled, ...(voice === undefined ? {} : { voice }), ...(credit === undefined ? {} : { credit }) } });
+    await new AdminEventsService(ctx.db).record({ type: 'chat.module', payload: { user_id: user(req), enabled, ...(credit === undefined ? {} : { credit }) } });
     return switches();
   });
 
@@ -317,51 +314,19 @@ export async function registerAdminChatRoutes(app: FastifyInstance, ctx: RouteCo
 
   app.post('/admin/chat/voice/prepare', { preHandler: [app.requireAdmin, enabled] }, async () => ok(await chat.voice.prepare()));
   await registerWebsocketTransport(app);
-  const talks = new Map<number, number>();
-  const voiceSession = (socket: WebSocket, req: FastifyRequest) => {
-    const userId = user(req);
-    let talk: Talk | undefined, unwatch: (() => void) | null = null, closed = false;
-    const end = (code = 1000, reason = '') => {
-      if (closed) return;
-      closed = true;
-      unping();
-      unwatch?.();
-      streams.delete(end);
-      talks.set(userId, Math.max(0, (talks.get(userId) ?? 1) - 1));
-      talk?.end();
-      try { socket.close(code, reason.slice(0, 120)); } catch { /* already gone */ }
-    };
-    const failed = (error: unknown) => {
-      if (!(error instanceof ApiError)) req.log.error({ err: error }, 'chat voice failed');
-      end(4003, error instanceof ApiError ? error.code : 'voice_failed');
-    };
-    const unping = whileThere(socket, () => end());
-    talks.set(userId, (talks.get(userId) ?? 0) + 1);
-    streams.add(end);
-    socket.on('close', () => end());
-    socket.on('error', () => end());
-    const over = () => (store.voiceEnabled() ? end(4001, 'signed out') : end(4003, 'voice_off')), device = appCaller(req);
-    unwatch = device
-      ? whileValid(ctx, () => (store.allowed(userId) && store.voiceEnabled() ? device.until() : NaN), over)
-      : whileSignedIn(ctx, req, 'chat.use', over, () => store.voiceEnabled());
-    if (!unwatch) return;
-    if (talks.get(userId)! > MAX_TALKS) return end(4003, 'voice_busy');
-    socket.on('message', (data: Buffer, binary: boolean) => {
-      try {
-        if (binary) return talk?.microphone(data);
-        const order: unknown = JSON.parse(data.toString('utf8'));
-        if (talk) return talk.order(order);
-        talk = new Talk(chat, userId, parse(startSchema, order), {
-          json: (event) => { if (!closed) socket.send(JSON.stringify(event)); },
-          sound: (bytes) => { if (!closed) socket.send(bytes, { binary: true }); },
-          close: (code, reason) => (code === 1000 ? end() : end(4003, reason)),
-        }, failed);
-        talk.open().catch(failed);
-      } catch (error) {
-        failed(error instanceof SyntaxError ? new ValidationError('Not JSON') : error);
-      }
-    });
-  };
+  const voiceSession = voiceSocket(app, {
+    user,
+    watch: (req, end) => {
+      const over = () => (store.voiceEnabled() ? end(4001, 'signed out') : end(4003, 'voice_off')), device = appCaller(req);
+      return device
+        ? whileValid(ctx, () => (store.allowed(device.userId) && store.voiceEnabled() ? device.until() : NaN), over)
+        : whileSignedIn(ctx, req, 'chat.use', over, () => store.voiceEnabled());
+    },
+    begin: (req, order, browser, failed) => {
+      const start = parse(startSchema, order);
+      return start.mode === 'dictate' ? new Dictation(chat.voice, browser) : new Talk(chat, user(req), start, browser, failed);
+    },
+  });
   app.get('/admin/chat/voice/session', {
     websocket: true,
     preHandler: [app.requireAdmin, enabled, async (req: FastifyRequest) => {

@@ -93,7 +93,8 @@ describe('container confinement', () => {
     expect([voice.environment, voice.ports, voice.cap_add]).toEqual([undefined, undefined, undefined]);
     expect([voice.mem_limit, voice.pids_limit].every(Boolean)).toBe(true);
     expect(all.filter(([, other]) => other.networks?.includes('chat_voice')).map(([name]) => name)).toEqual(['chat-voice']);
-    expect(all.filter(([, other]) => other.volumes?.some((volume) => volume.startsWith('chat_voice_run:'))).map(([name]) => name).sort()).toEqual(['api', 'chat-voice']);
+    expect(all.filter(([, other]) => other.volumes?.some((volume) => volume.startsWith('chat_voice_run:'))).map(([name]) => name).sort()).toEqual(['api', 'chat-voice', 'media-worker']);
+    expect(service('media-worker')).toMatchObject({ network_mode: 'none', read_only: true, cap_drop: ['ALL'], volumes: [expect.stringMatching(/\/agent-chat$/), 'chat_voice_run:/run/voice:ro'] });
   });
 
   it('tells the API the networks of browser and chat, so it never believes forwarded headers from there', () => {

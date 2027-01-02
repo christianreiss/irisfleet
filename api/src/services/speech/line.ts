@@ -1,8 +1,8 @@
 /**
  * One microphone and one loudspeaker, connected to the voice service: what was
  * said, sentence by sentence what is spoken, and who speaks over whom. What the
- * words are for is up to the class on top: Iris Chat (`talk.ts`) or a call of an
- * agent (`../calls/call.ts`). No sound is kept anywhere.
+ * words are for is up to the class on top: dictation (`dictation.ts`), Iris Chat
+ * (`../chat/talk.ts`) or a call of an agent (`../calls/call.ts`). No sound is kept anywhere.
  */
 import { WebSocket } from 'ws';
 import { z } from 'zod';

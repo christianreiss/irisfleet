@@ -12,6 +12,7 @@ import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from '.
 import { decrypt, encrypt } from '../../security/secret-box.js';
 import type { Keyring } from '../../security/keyring.js';
 import { nowIso } from '../../util/timestamp.js';
+import { speechEnabled } from '../speech/service.js';
 import { ownedWorkflowRunGroup } from '../workflow-run-group.js';
 import { attachmentCreateSchema, CHAT_LIMITS, decodeAttachmentChunk } from './contracts.js';
 import type { ChatAttachments } from './attachments.js';
@@ -231,6 +232,7 @@ export class OwnedChatAttachments {
               sha256: digest,
               mime_type: meta.mime_type,
               max_seconds: CHAT_LIMITS.max_media_seconds,
+              transcribe: speechEnabled(ctx.snapshot),
             },
           });
         return null;

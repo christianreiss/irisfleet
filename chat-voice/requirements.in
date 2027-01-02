@@ -1,4 +1,5 @@
 aiohttp
+av
 num2words
 numpy
 onnx-asr

@@ -1,5 +1,5 @@
 /** What the server itself writes about a call, in the language of the call. */
-import { languageOf } from '../chat/spoken.js';
+import { languageOf } from '../speech/spoken.js';
 import type { Call, CallOutcome } from './call.js';
 
 const flat = (text: string) => text.replace(/\s+/g, ' ').trim();

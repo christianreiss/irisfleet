@@ -41,6 +41,12 @@ const FIRST: ReadonlyArray<[from: number, to: number]> = [[12, 12], [25, 55], [4
 export class Sentences {
   private rest = '';
   private said = 0;
+  /** For a file: nobody waits for the first words, so no sentence is cut at its first comma. */
+  static whole(): Sentences {
+    const sentences = new Sentences();
+    sentences.said = FIRST.length;
+    return sentences;
+  }
 
   feed(text: string): string[] {
     // A program or a formula is not read out, and what follows waits until it is closed.

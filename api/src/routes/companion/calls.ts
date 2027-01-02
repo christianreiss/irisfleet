@@ -11,7 +11,7 @@ import type { Capability } from '../../security/capabilities.js';
 import type { CompanionDevices } from '../../services/companion/devices.js';
 import type { Call } from '../../services/calls/call.js';
 import type { Caller, CallService } from '../../services/calls/service.js';
-import type { Browser } from '../../services/chat/line.js';
+import type { Browser } from '../../services/speech/line.js';
 
 /** A phone sends its microphone all the time, muted or not. So much silence on the wire means that it is gone. */
 const GONE_MS = 8000;

@@ -737,6 +737,12 @@ export const ROUTE_CAPABILITIES: Readonly<Record<string, RouteGuard>> = {
   // Calls of agents to the app (docs/calls.md): the switch.
   'GET /admin/calls': cap('settings.read'),
   'PUT /admin/calls': cap('settings.manage'),
+  // Hearing and speaking (docs/speech.md): the switch and the models, and the microphone in messages to agents.
+  'GET /admin/speech': cap('settings.read'),
+  'PUT /admin/speech': cap('settings.manage'),
+  'POST /admin/speech/prepare': cap('settings.manage'),
+  'GET /admin/speech/status': cap('agent_portal.read'),
+  'GET /admin/speech/dictate': cap('agent_portal.read'),
 
   // Plans (card #2): new surfaces, enforced by capability in both modes (S-02).
   'GET /admin/plans/state': cap('plans.read'),

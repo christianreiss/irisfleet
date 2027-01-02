@@ -9,7 +9,7 @@ import type { ChatProjects } from './projects.js';
 import type { ChatSandbox, SandboxFile } from './sandbox.js';
 import { WORKSPACE_BYTES } from './sandbox.js';
 import type { ChatStore } from './store.js';
-import type { ChatVoice } from './voice.js';
+import type { SpeechService } from '../speech/service.js';
 
 export interface Owner {
   userId: number;
@@ -35,7 +35,7 @@ export class ChatWorkspace {
     private readonly store: ChatStore,
     private readonly bytes: ChatFileBytes,
     readonly sandbox: ChatSandbox,
-    private readonly voice: ChatVoice,
+    private readonly speech: SpeechService,
     private readonly projects: ChatProjects,
   ) {}
 
@@ -71,13 +71,7 @@ export class ChatWorkspace {
   }
   /** What a recording says. The recording itself is not kept. */
   private async written(bytes: Buffer): Promise<string> {
-    if (!(await this.sandbox.available())) throw new ConflictError('Recordings cannot be read right now', 'chat_file_type');
-    const { state } = await this.voice.state();
-    if (state !== 'ready') throw new ConflictError(state === 'missing' || state === 'downloading' ? 'Recordings need the speech models. Set up speaking first.' : 'Recordings cannot be read right now', 'voice_missing');
-    const sound = await this.sandbox.sound({ name: 'recording', bytes });
-    if (!sound) throw new ConflictError('This recording cannot be read', 'chat_file_type');
-    if (sound === 'too_long') throw new ConflictError('A recording may have at most 15 minutes', 'chat_recording_long');
-    const text = await this.voice.hear(sound);
+    const { text } = await this.speech.transcribe(bytes);
     if (!text) throw new ConflictError('Nothing was understood in this recording', 'chat_recording_empty');
     return text;
   }

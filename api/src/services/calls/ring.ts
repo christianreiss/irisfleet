@@ -4,7 +4,7 @@ import type { OwnerStateSnapshot } from '../../control-plane/state/store.js';
 import { roleHasCapability } from '../../security/capabilities.js';
 import { DirectPush } from '../companion/direct-push.js';
 import type { FcmTransport } from '../companion/fcm.js';
-import { VOICE_ENABLED_FLAG } from '../chat/contracts.js';
+import { speechEnabled } from '../speech/service.js';
 import { isTruthyFlagValue } from '../settings.js';
 import { conversationTarget, conversationVisible, pushDevice } from '../companion/push-owner.js';
 
@@ -17,7 +17,7 @@ export const CALLS_ENABLED_FLAG = 'agent_calls_enabled';
 /** The switches: calls, the voice that speaks in them, and the portal they belong to. */
 export function callsEnabled(snapshot: OwnerStateSnapshot): boolean {
   return isTruthyFlagValue(snapshot.setting(CALLS_ENABLED_FLAG), true) &&
-    isTruthyFlagValue(snapshot.setting(VOICE_ENABLED_FLAG), true) &&
+    speechEnabled(snapshot) &&
     isTruthyFlagValue(snapshot.setting('agent_portal_enabled'));
 }
 /** A phone whose app can take a call and that takes pushes now. */

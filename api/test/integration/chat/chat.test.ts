@@ -20,6 +20,7 @@ import { discoverOwnedAddresses } from '../../../src/services/agent-messaging/ow
 import { daemonSettingsSchema } from '../../../src/services/host-daemon/policy.js';
 import { HostDaemonService } from '../../../src/services/host-daemon/service.js';
 import { registerAdminChatRoutes } from '../../../src/routes/admin/chat/index.js';
+import { registerAdminSpeechRoutes } from '../../../src/routes/admin/speech/index.js';
 import { ChatEngines } from '../../../src/services/chat/engines.js';
 import { ChatSandbox } from '../../../src/services/chat/sandbox.js';
 import { FleetProjects } from '../../../src/services/chat/fleet-store.js';
@@ -99,7 +100,9 @@ describe.skipIf(!handle)('Iris Chat (isolated MySQL)', () => {
       (req as unknown as { admin: unknown }).admin = { user: { id: acting }, session: { id: session.id } };
     });
     vi.stubGlobal('fetch', runner);
-    await registerAdminChatRoutes(app, { db: owner.db, env: { ...loadTestEnv(), DATA_ROOT: root, CHAT_SANDBOX_SOCKET: join(root, 'sandbox.sock'), CHAT_VOICE_SOCKET: join(root, 'voice.sock'), CHAT_RUNNER_URL: 'http://runner', AUTH_RUNNER_SHARED_SECRET: 's', GATEWAY_UPSTREAM_PRIVATE_HOSTS: '127.0.0.1' }, keyring: testKeyring() } as never);
+    const ctx = { db: owner.db, env: { ...loadTestEnv(), DATA_ROOT: root, CHAT_SANDBOX_SOCKET: join(root, 'sandbox.sock'), CHAT_VOICE_SOCKET: join(root, 'voice.sock'), CHAT_RUNNER_URL: 'http://runner', AUTH_RUNNER_SHARED_SECRET: 's', GATEWAY_UPSTREAM_PRIVATE_HOSTS: '127.0.0.1' }, keyring: testKeyring() } as never;
+    await registerAdminChatRoutes(app, ctx);
+    await registerAdminSpeechRoutes(app, ctx);
     await app.ready();
   }
   const call = async (method: string, url: string, body?: unknown) => {
@@ -1936,10 +1939,12 @@ describe.skipIf(!handle)('Iris Chat (isolated MySQL)', () => {
       state = 'ready';
       const talk = await connect({ mode: 'talk', conversation_id: id, selection });
       await talk.seen('ready');
-      await call('PUT', '/module', { enabled: true, voice: false });
+      const speech = async (enabled: boolean) => expect((await app.inject({ method: 'PUT', url: '/admin/speech', payload: { enabled } })).json()).toMatchObject({ enabled });
+      await speech(false);
       expect(await talk.closed).toEqual({ code: 4003, reason: 'voice_off' });
       expect((await call('GET', '/status')).data.voice.state).toBe('off');
-      expect((await call('PUT', '/module', { enabled: true, voice: true })).data).toEqual({ enabled: true, voice: true, credit: false, credit_state: 'none', credit_renews_at: null });
+      await speech(true);
+      expect((await call('PUT', '/module', { enabled: true })).data).toEqual({ enabled: true, credit: false, credit_state: 'none', credit_renews_at: null });
     });
 
     it('writes a recording down and keeps only the words', async () => {
@@ -1948,14 +1953,14 @@ describe.skipIf(!handle)('Iris Chat (isolated MySQL)', () => {
         const response = await app.inject({ method: 'POST', url: `/admin/chat/files?conversation_id=${id}&name=memo.ogg`, headers: { 'content-type': 'application/octet-stream' }, payload: ogg });
         return { ...(response.json().data ?? response.json()), status: response.statusCode };
       };
-      expect(await upload()).toMatchObject({ status: 409, code: 'chat_file_type' });
+      expect(await upload()).toMatchObject({ status: 503, code: 'sandbox_unreachable' });
       sandboxUp = true;
       const sound = vi.spyOn(ChatSandbox.prototype, 'sound').mockResolvedValue(Buffer.from([1, 2]));
       try {
         expect(await upload()).toMatchObject({ status: 200, name: 'memo.ogg.txt', kind: 'text' });
         expect(recordings.at(-1)).toEqual(Buffer.from([1, 2]));
         sound.mockResolvedValue('too_long');
-        expect(await upload()).toMatchObject({ status: 409, code: 'chat_recording_long' });
+        expect(await upload()).toMatchObject({ status: 400, code: 'speech_file_long' });
       } finally {
         sandboxUp = false;
         sound.mockRestore();

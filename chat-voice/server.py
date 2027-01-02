@@ -1,4 +1,4 @@
-"""chat-voice: hears and speaks for Iris Chat (docs/chat.md, "Speaking").
+"""chat-voice: hears and speaks for all of Iris (docs/speech.md).
 
 Serves only its Unix socket. It gets raw sound and text, never a file, keeps
 neither, and holds no secret. Its network is there for the one download.
@@ -14,6 +14,7 @@ import numpy as np
 from aiohttp import WSMsgType, web
 
 from ear import Ear
+from encode import FORMATS, Encoder
 from speech import FRAME, HEAR_RATE, SAY_RATE, VOICES, Models, Speech
 
 SOCKET = os.getenv("CHAT_VOICE_SOCKET", "/run/voice/voice.sock")
@@ -21,6 +22,10 @@ SOCKET = os.getenv("CHAT_VOICE_SOCKET", "/run/voice/voice.sock")
 IDLE_SECONDS = 900
 #: 15 minutes of 16 kHz sound.
 MAX_BODY = 15 * 60 * HEAR_RATE * 2 + 4096
+#: So many recordings, and so many texts, are taken at the same time. They take turns; one more is told to come back.
+MAX_WAITING = 8
+#: A text comes cut into sentences.
+MAX_PIECES, MAX_PIECE = 400, 1000
 log = logging.getLogger("chat-voice")
 
 
@@ -28,6 +33,10 @@ class Voice:
     def __init__(self, speech, models):
         self.speech, self.models = speech, models
         self.sessions, self.used = 0, time.monotonic()
+        #: Conversations that are open right now; recordings and texts make room for them.
+        self.talks = 0
+        self.working = {"hear": 0, "say": 0}
+        self._texts = asyncio.Lock()
 
     def state(self) -> dict:
         busy = self.models.task is not None and not self.models.task.done()
@@ -49,23 +58,72 @@ class Voice:
             self.models.fetch()
         return web.json_response(self.state())
 
-    async def hear(self, request: web.Request) -> web.Response:
-        """One recording as 16-bit sound at 16 kHz."""
-        await self.ready()
+    @contextlib.asynccontextmanager
+    async def work(self, kind: str):
+        """One recording or text. Before the models are loaded it is counted, so that they stay until it is done."""
+        if self.working[kind] >= MAX_WAITING:
+            raise web.HTTPServiceUnavailable(text="speech_busy")
+        self.working[kind] += 1
         self.sessions += 1
         try:
-            data = await request.read()
-            samples = np.frombuffer(data[: len(data) & ~1], "<i2").astype(np.float32) / 32768
-            return web.json_response({"text": await self.speech.transcribe(samples)})
+            await self.ready()
+            yield
         finally:
+            self.working[kind] -= 1
             self.sessions -= 1
             self.used = time.monotonic()
+
+    async def hear(self, request: web.Request) -> web.Response:
+        """One recording as 16-bit sound at 16 kHz."""
+        async with self.work("hear"):
+            data = await request.read()
+            samples = np.frombuffer(data[: len(data) & ~1], "<i2").astype(np.float32) / 32768
+            segments = []
+            async for segment in self.speech.transcribe(samples, lambda: self.talks > 0):
+                segments.append(segment)
+                if request.transport is None:
+                    break
+            return web.json_response({"text": " ".join(segment["text"] for segment in segments), "segments": segments,
+                                      "duration": round(samples.size / HEAR_RATE, 2)})
+
+    async def say(self, request: web.Request) -> web.StreamResponse:
+        """A text, cut into sentences, as one sound file. It is sent sentence by sentence."""
+        order = await request.json()
+        pieces, name = order.get("pieces"), order.get("format")
+        if name not in FORMATS or order.get("voice") not in VOICES or not isinstance(pieces, list) or not 0 < len(pieces) <= MAX_PIECES \
+                or not all(isinstance(piece, str) and len(piece) <= MAX_PIECE for piece in pieces):
+            raise web.HTTPBadRequest(text="bad_order")
+        speed = min(1.5, max(0.7, float(order.get("speed") or 1.05)))
+        async with self.work("say"):
+            encoder, answer = Encoder(name, SAY_RATE), None
+            for piece in pieces:
+                # A conversation waits for one sentence at most, and two texts take turns.
+                async with self._texts:
+                    try:
+                        sound = await self.speech.say(piece, order["voice"], order.get("lang") or "na", speed, 8)
+                    except Exception:  # noqa: BLE001 - one sentence that cannot be spoken does not end the text
+                        log.exception("could not speak")
+                        continue
+                data = encoder.feed(sound)
+                if answer is None:
+                    answer = web.StreamResponse(headers={"content-type": encoder.media_type})
+                    await answer.prepare(request)
+                if request.transport is None:
+                    return answer
+                if data:
+                    await answer.write(data)
+            if answer is None:
+                raise web.HTTPInternalServerError(text="speech_failed")
+            await answer.write(encoder.end())
+            await answer.write_eof()
+            return answer
 
     async def session(self, request: web.Request) -> web.WebSocketResponse:
         await self.ready()
         socket = web.WebSocketResponse(max_msg_size=1 << 20, heartbeat=20)
         await socket.prepare(request)
         self.sessions += 1
+        self.talks += 1
         orders: asyncio.Queue = asyncio.Queue()
         epoch = 0
 
@@ -112,6 +170,7 @@ class Voice:
         finally:
             speaker.cancel()
             self.sessions -= 1
+            self.talks -= 1
             self.used = time.monotonic()
         return socket
 
@@ -129,7 +188,7 @@ class Voice:
     def app(self) -> web.Application:
         app = web.Application(client_max_size=MAX_BODY)
         app.add_routes([web.get("/health", self.health), web.post("/prepare", self.prepare), web.post("/hear", self.hear),
-                        web.get("/session", self.session)])
+                        web.post("/say", self.say), web.get("/session", self.session)])
         app.cleanup_ctx.append(self.rest)
         return app
 

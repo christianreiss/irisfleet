@@ -19,9 +19,8 @@ import { ApiError, ConflictError, ForbiddenError, NotFoundError, ServiceUnavaila
 import type { RouteContext } from '../../routes/index.js';
 import { AdminEventsService } from '../admin-events.js';
 import { createAgentPortalService, type AgentPortalService, type PortalActor } from '../agent-portal.js';
-import { VOICE_ENABLED_FLAG } from '../chat/contracts.js';
-import { discard, type Browser } from '../chat/line.js';
-import { ChatVoice, type VoiceState } from '../chat/voice.js';
+import { discard, type Browser } from '../speech/line.js';
+import { createSpeechService, type SpeechService, type SpeechState } from '../speech/service.js';
 import { observeCompanion } from '../companion/presence.js';
 import { nativePlanCaller } from '../plans.js';
 import { isTruthyFlagValue, SettingsService } from '../settings.js';
@@ -94,7 +93,7 @@ interface Entry {
   handOverAt: number;
 }
 export interface CallDeps {
-  voice?: Pick<ChatVoice, 'open' | 'state'>;
+  voice?: Pick<SpeechService, 'open' | 'state'>;
   ring?: Pick<Ring, 'phones' | 'count' | 'send'>;
   portal?: Pick<AgentPortalService, 'addAgentEvent' | 'enqueueMessage' | 'activityOf'>;
   limits?: Partial<CallLimits>;
@@ -107,7 +106,7 @@ const ASK_INSTEAD = 'Ask with agent_portal_ask instead.';
 
 export class CallService {
   log: Pick<FastifyBaseLogger, 'warn' | 'error'> | undefined;
-  private readonly voice: Pick<ChatVoice, 'open' | 'state'>;
+  private readonly voice: Pick<SpeechService, 'open' | 'state'>;
   private readonly ring: Pick<Ring, 'phones' | 'count' | 'send'>;
   private readonly portal: Pick<AgentPortalService, 'addAgentEvent' | 'enqueueMessage' | 'activityOf'>;
   private readonly limits: CallLimits;
@@ -119,7 +118,7 @@ export class CallService {
   private timer: ReturnType<typeof setInterval> | undefined;
 
   constructor(private readonly ctx: Pick<RouteContext, 'db' | 'env' | 'keyring'>, deps: CallDeps = {}) {
-    this.voice = deps.voice ?? new ChatVoice(ctx.env, () => this.voiceOn(this.snapshot()));
+    this.voice = deps.voice ?? createSpeechService(ctx);
     this.ring = deps.ring ?? new Ring(ctx);
     this.portal = deps.portal ?? createAgentPortalService(ctx.db, ctx.env, ctx.keyring);
     this.limits = { ...LIMITS, ...deps.limits };
@@ -133,15 +132,12 @@ export class CallService {
 
   // ── the switch ────────────────────────────────────────────────────────────
 
-  private voiceOn(snapshot: OwnerStateSnapshot): boolean {
-    return isTruthyFlagValue(snapshot.setting(VOICE_ENABLED_FLAG), true);
-  }
   /** Whether agents see the tools. */
   available(): boolean {
     const snapshot = this.snapshot();
     return callsAvailable(snapshot) && this.ring.count(snapshot) > 0;
   }
-  async view(): Promise<{ enabled: boolean; voice: VoiceState['state']; phones: number }> {
+  async view(): Promise<{ enabled: boolean; voice: SpeechState['state']; phones: number }> {
     const { state } = await this.voice.state(), snapshot = this.snapshot();
     return { enabled: isTruthyFlagValue(snapshot.setting(CALLS_ENABLED_FLAG), true), voice: state, phones: this.ring.count(snapshot) };
   }
